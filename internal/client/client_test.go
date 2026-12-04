@@ -204,7 +204,7 @@ func TestPagination(t *testing.T) {
 	}
 	srv, calls := serve(t, page("a", "c1", true), page("b", "c2", false))
 	c, _ := newClient(t, Config{Endpoint: srv.URL, APISecret: "prdm_wsp_x"})
-	env, err := c.GetEnvironment(context.Background(), "", "b")
+	env, err := c.GetEnvironment(context.Background(), "", "b", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,32 @@
+package provider
+
+import (
+	"os"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+)
+
+// TestExamples applies the documented examples against the fake API, so the docs only
+// show configurations that work.
+func TestExamples(t *testing.T) {
+	for _, dir := range []string{
+		"../../examples/resources/paradime_environment/resource.tf",
+		"../../examples/data-sources/paradime_workspace/data-source.tf",
+		"../../examples/data-sources/paradime_environment/data-source.tf",
+		"../../examples/data-sources/paradime_environments/data-source.tf",
+	} {
+		t.Run(dir, func(t *testing.T) {
+			example, err := os.ReadFile(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			api := newFakeAPI(t)
+			resource.UnitTest(t, resource.TestCase{
+				ProtoV6ProviderFactories: testProviderFactories,
+				CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
+				Steps:                    []resource.TestStep{{Config: api.providerConfig() + string(example)}},
+			})
+		})
+	}
+}

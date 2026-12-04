@@ -27,6 +27,11 @@ const (
 	// WorkspaceHeader selects the workspace a request targets.
 	WorkspaceHeader = "X-Paradime-Workspace"
 
+	// RuntimeHeader names the client's runtime in the API's usage records.
+	RuntimeHeader = "X-PARADIME-RUNTIME"
+	// Runtime is what the provider sends in RuntimeHeader.
+	Runtime = "terraform"
+
 	// DefaultMaxRateLimitRetries is how many times a rate-limited request is retried.
 	DefaultMaxRateLimitRetries = 3
 	// DefaultMaxRetryWait is the longest wait the client retries after.
@@ -260,6 +265,9 @@ func (c *Client) setHeaders(req *http.Request, workspaceUID string) {
 	if c.userAgent != "" {
 		req.Header.Set("User-Agent", c.userAgent)
 	}
+	// The API records this header with each request's usage, as it does the Python SDK's
+	// runtime; it is not checked.
+	req.Header.Set(RuntimeHeader, Runtime)
 	if IsBearerToken(c.apiSecret) {
 		req.Header.Set("Authorization", "Bearer "+c.apiSecret)
 	} else {

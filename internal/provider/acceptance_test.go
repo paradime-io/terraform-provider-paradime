@@ -13,7 +13,7 @@ import (
 // PARADIME_API_ENDPOINT and PARADIME_API_SECRET set (and PARADIME_WORKSPACE_UID for a
 // company token). It creates and deletes environments: use a test workspace.
 //
-// Deleted environment slugs may not be reusable, so every run uses a new slug.
+// Every run uses a new slug, so that runs in parallel don't collide.
 func TestAccEnvironment(t *testing.T) {
 	slug := fmt.Sprintf("tf-acc-%d", time.Now().Unix())
 

@@ -3,7 +3,9 @@ package provider
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -14,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
@@ -24,6 +27,10 @@ var (
 	_ resource.ResourceWithImportState    = (*environmentResource)(nil)
 	_ resource.ResourceWithValidateConfig = (*environmentResource)(nil)
 )
+
+// The API trims a name and refuses a blank one: refuse surrounding whitespace too, so the
+// stored name always equals the configured one.
+var trimmedName = regexp.MustCompile(`^\S(?:.*\S)?$`)
 
 // NewEnvironmentResource builds the paradime_environment resource.
 func NewEnvironmentResource() resource.Resource {
@@ -54,7 +61,12 @@ func (r *environmentResource) Metadata(_ context.Context, req resource.MetadataR
 
 func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A Bolt (`SCHEDULER`) or DinoAI agent (`AGENT`) environment in a Paradime workspace.",
+		MarkdownDescription: "A Bolt (`SCHEDULER`) or DinoAI agent (`AGENT`) environment in a Paradime workspace.\n\n" +
+			"Every workspace has a built-in Bolt environment with the slug `production`. It can't be created or " +
+			"deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the " +
+			"Terraform state.\n\n" +
+			"Paradime refuses to delete the default environment of each type, and a Bolt environment an agent " +
+			"environment defers to: make another environment the default, or point the agent elsewhere, first.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The environment's slug.",
@@ -68,10 +80,16 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 			},
 			"slug": schema.StringAttribute{
 				MarkdownDescription: "The environment's slug: its id in the API, in schedules and in connections. " +
-					"Paradime makes one from the name when left out. Set it so that a retried apply finds the environment " +
+					"Lowercase letters and digits in groups joined by single hyphens, at most 80 characters. " +
+					"Paradime makes one from the name when left out; set it so that a retried apply finds the environment " +
 					"it created instead of creating another. Changing it replaces the environment.",
 				Optional: true,
 				Computed: true,
+				Validators: []validator.String{
+					stringvalidator.LengthBetween(1, client.SlugMaxLength),
+					stringvalidator.RegexMatches(regexp.MustCompile(client.SlugPattern),
+						"must be lowercase letters and digits in groups joined by single hyphens"),
+				},
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplaceIfConfigured(),
 					stringplanmodifier.UseStateForUnknown(),
@@ -86,40 +104,46 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"name": schema.StringAttribute{
 				MarkdownDescription: "The display name.",
 				Required:            true,
+				Validators: []validator.String{
+					stringvalidator.RegexMatches(trimmedName, "must not be blank, or start or end with whitespace"),
+				},
 			},
 			"branch": schema.StringAttribute{
-				MarkdownDescription: "The git branch the environment's runs use. When left out, Paradime uses the workspace's; " +
-					"removing it from the configuration later keeps the current value.",
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				MarkdownDescription: "The git branch the environment's runs use. Left out, they use the workspace's default branch.",
+				Optional:            true,
+				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"dbt_version": schema.StringAttribute{
-				MarkdownDescription: "The dbt version the environment's runs use. When left out, Paradime uses the workspace's; " +
-					"removing it from the configuration later keeps the current value.",
-				Optional:      true,
-				Computed:      true,
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				MarkdownDescription: "The dbt version the environment's runs use: one of the workspace's `supported_dbt_versions`. " +
+					"Left out, they use the workspace's dbt version. Changing a Bolt environment's version redeploys the workspace's Bolt schedules.",
+				Optional:   true,
+				Validators: []validator.String{stringvalidator.LengthAtLeast(1)},
 			},
 			"is_default": schema.BoolAttribute{
-				MarkdownDescription: "Whether this is the default environment of its type. Only `true` can be set: to move the " +
-					"default, set `is_default = true` on another environment. Left out, it is read from Paradime.",
+				MarkdownDescription: "Whether runs of its type use this environment when they name none. Only `true` can be set: to move " +
+					"the default, set `is_default = true` on another environment. Left out, it is read from Paradime.",
 				Optional:      true,
 				Computed:      true,
 				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"defer_to_environment": schema.StringAttribute{
-				MarkdownDescription: "For an `AGENT` environment: the slug of a Bolt environment whose latest run its runs defer to. Conflicts with `defer_to_schedule`.",
-				Optional:            true,
+				MarkdownDescription: "For an `AGENT` environment: the slug of the Bolt environment whose latest run its runs defer to. " +
+					"Conflicts with `defer_to_schedule`. When neither is set, a new agent environment defers to the default Bolt " +
+					"environment, as in the Paradime UI, and later changes made outside Terraform are kept.",
+				Optional: true,
+				Computed: true,
 				Validators: []validator.String{
 					stringvalidator.ConflictsWith(path.MatchRoot("defer_to_schedule")),
 					stringvalidator.LengthAtLeast(1),
 				},
+				PlanModifiers: []planmodifier.String{deferTarget{other: "defer_to_schedule"}},
 			},
 			"defer_to_schedule": schema.StringAttribute{
-				MarkdownDescription: "For an `AGENT` environment: the slug of a Bolt schedule whose runs its runs defer to. Conflicts with `defer_to_environment`.",
+				MarkdownDescription: "For an `AGENT` environment: the slug of the Bolt schedule whose runs its runs defer to. Conflicts with `defer_to_environment`.",
 				Optional:            true,
+				Computed:            true,
 				Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
+				PlanModifiers:       []planmodifier.String{deferTarget{other: "defer_to_environment"}},
 			},
 			"created_at": schema.StringAttribute{
 				MarkdownDescription: "When the environment was created.",
@@ -165,6 +189,16 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	ws := plan.WorkspaceUID.ValueString()
 
+	if plan.Slug.ValueString() == client.ProductionSlug {
+		detail := "The slug `production` is reserved."
+		if plan.Type.ValueString() == client.EnvironmentTypeScheduler {
+			detail = "Every workspace has a built-in Bolt environment with the slug `production`, so it can't be created. " +
+				"Import it to manage it: `terraform import <address> production`, or an `import` block."
+		}
+		resp.Diagnostics.AddAttributeError(path.Root("slug"), "Can't create the production environment", detail)
+		return
+	}
+
 	env, err := r.client.CreateEnvironment(ctx, ws, client.CreateEnvironmentInput{
 		Type:       plan.Type.ValueString(),
 		Name:       plan.Name.ValueString(),
@@ -173,6 +207,13 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 		DbtVersion: optionalString(plan.DbtVersion),
 	})
 	if err != nil {
+		if client.HasCode(err, client.CodeConflict) && !plan.Slug.IsUnknown() {
+			resp.Diagnostics.AddError("Could not create the Paradime environment",
+				fmt.Sprintf("%s\n\nAn environment with the slug %q may already exist with other settings. To manage it, import it "+
+					"(`terraform import <address> %s`), or give it the same settings in the configuration.",
+					err, plan.Slug.ValueString(), plan.Slug.ValueString()))
+			return
+		}
 		apiError(&resp.Diagnostics, "Could not create the Paradime environment", err)
 		return
 	}
@@ -193,7 +234,7 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 			return
 		}
 	}
-	if !plan.DeferToEnvironment.IsNull() || !plan.DeferToSchedule.IsNull() {
+	if isSet(plan.DeferToEnvironment) || isSet(plan.DeferToSchedule) {
 		env, err = r.client.SetAgentEnvironmentDeferTarget(ctx, ws, env.Slug, plan.DeferToEnvironment.ValueString(), plan.DeferToSchedule.ValueString())
 		if err != nil {
 			apiError(&resp.Diagnostics, "Could not set what the Paradime environment defers to", err)
@@ -212,7 +253,8 @@ func (r *environmentResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	env, err := r.client.GetEnvironment(ctx, state.WorkspaceUID.ValueString(), state.Slug.ValueString())
+	// The type is unknown right after an import.
+	env, err := r.client.GetEnvironment(ctx, state.WorkspaceUID.ValueString(), state.Slug.ValueString(), state.Type.ValueString())
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the Paradime environment", err)
 		return
@@ -238,14 +280,15 @@ func (r *environmentResource) Update(ctx context.Context, req resource.UpdateReq
 	var env *client.Environment
 	var err error
 
+	// A field set to null falls back to the workspace's branch or dbt version.
 	changes := map[string]*string{}
 	if !plan.Name.Equal(state.Name) {
 		changes["name"] = optionalString(plan.Name)
 	}
-	if !plan.Branch.IsUnknown() && !plan.Branch.Equal(state.Branch) {
+	if !plan.Branch.Equal(state.Branch) {
 		changes["branch"] = optionalString(plan.Branch)
 	}
-	if !plan.DbtVersion.IsUnknown() && !plan.DbtVersion.Equal(state.DbtVersion) {
+	if !plan.DbtVersion.Equal(state.DbtVersion) {
 		changes["dbtVersion"] = optionalString(plan.DbtVersion)
 	}
 	if len(changes) > 0 {
@@ -273,7 +316,7 @@ func (r *environmentResource) Update(ctx context.Context, req resource.UpdateReq
 	}
 
 	if env == nil {
-		env, err = r.client.GetEnvironment(ctx, ws, slug)
+		env, err = r.client.GetEnvironment(ctx, ws, slug, state.Type.ValueString())
 		if err != nil {
 			apiError(&resp.Diagnostics, "Could not read the Paradime environment", err)
 			return
@@ -293,10 +336,65 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	err := r.client.DeleteEnvironment(ctx, state.WorkspaceUID.ValueString(), state.Slug.ValueString())
+	slug := state.Slug.ValueString()
+	if slug == client.ProductionSlug && state.Type.ValueString() == client.EnvironmentTypeScheduler {
+		resp.Diagnostics.AddWarning("The production environment was not deleted",
+			"The built-in `production` Bolt environment can't be deleted. It was removed from the Terraform state and stays in Paradime as it is.")
+		return
+	}
+	ws := state.WorkspaceUID.ValueString()
+	err := r.client.DeleteEnvironment(ctx, ws, slug)
+
+	// Paradime refuses to delete a Bolt environment an agent environment defers to. When the
+	// same apply points those agents elsewhere, Terraform runs their update at the same time
+	// as this delete: wait for them to move.
+	var deferring []string
+	deadline := time.Now().Add(deferWaitTimeout)
+	for client.HasCode(err, client.CodeConflict) && state.Type.ValueString() == client.EnvironmentTypeScheduler {
+		var listErr error
+		deferring, listErr = r.agentsDeferringTo(ctx, ws, slug)
+		if listErr != nil || len(deferring) == 0 || time.Now().After(deadline) {
+			break
+		}
+		tflog.Debug(ctx, "Waiting for agent environments to stop deferring to the environment", map[string]any{"slug": slug, "agents": deferring})
+		select {
+		case <-ctx.Done():
+			apiError(&resp.Diagnostics, "Could not delete the Paradime environment", ctx.Err())
+			return
+		case <-time.After(deferPollInterval):
+		}
+		err = r.client.DeleteEnvironment(ctx, ws, slug)
+	}
+
 	if err != nil && !client.IsNotFound(err) {
+		if len(deferring) > 0 {
+			err = fmt.Errorf("%w\n\nThe provider waited %s for agent environments %s to defer elsewhere. Point them at another "+
+				"environment or schedule, or remove them, before removing this environment", err, deferWaitTimeout, strings.Join(deferring, ", "))
+		}
 		apiError(&resp.Diagnostics, "Could not delete the Paradime environment", err)
 	}
+}
+
+// deferWaitTimeout is how long a delete waits for agent environments to stop deferring to
+// the environment; deferPollInterval is how often it checks.
+var (
+	deferWaitTimeout  = 2 * time.Minute
+	deferPollInterval = 2 * time.Second
+)
+
+// agentsDeferringTo lists the agent environments that defer to the Bolt environment slug.
+func (r *environmentResource) agentsDeferringTo(ctx context.Context, ws, slug string) ([]string, error) {
+	agents, err := r.client.ListEnvironments(ctx, ws, client.EnvironmentTypeAgent)
+	if err != nil {
+		return nil, err
+	}
+	var deferring []string
+	for _, agent := range agents {
+		if agent.DeferEnvironment != nil && agent.DeferEnvironment.Slug == slug {
+			deferring = append(deferring, fmt.Sprintf("%q", agent.Slug))
+		}
+	}
+	return deferring, nil
 }
 
 // ImportState takes the environment's slug, or `<workspace_uid>/<slug>` for a company token
@@ -327,8 +425,7 @@ func (m *environmentResourceModel) fromAPI(env *client.Environment) {
 	m.DbtVersion = stringPtrValue(env.DbtVersion)
 	m.IsDefault = types.BoolValue(boolValue(env.IsDefault))
 	m.CreatedAt = stringPtrValue(env.CreatedAt)
-	// Only agent environments defer. Reading the link for another type would show drift on
-	// attributes their configuration can't set.
+	// Only agent environments defer.
 	if env.Type == client.EnvironmentTypeAgent {
 		m.DeferToEnvironment = linkSlug(env.DeferEnvironment)
 		m.DeferToSchedule = linkSlug(env.DeferSchedule)
@@ -336,6 +433,46 @@ func (m *environmentResourceModel) fromAPI(env *client.Environment) {
 		m.DeferToEnvironment = types.StringNull()
 		m.DeferToSchedule = types.StringNull()
 	}
+}
+
+// deferTarget plans one of the two defer attributes when the configuration leaves it out:
+// null when the configuration sets the other one, else the current value, or, for a new
+// agent environment, unknown, as Paradime sets it to the default Bolt environment.
+type deferTarget struct {
+	other string
+}
+
+func (m deferTarget) Description(context.Context) string {
+	return "Keeps the current defer target unless the configuration sets the other one."
+}
+
+func (m deferTarget) MarkdownDescription(ctx context.Context) string { return m.Description(ctx) }
+
+func (m deferTarget) PlanModifyString(ctx context.Context, req planmodifier.StringRequest, resp *planmodifier.StringResponse) {
+	if !req.ConfigValue.IsNull() {
+		return
+	}
+	var other, envType types.String
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root(m.other), &other)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("type"), &envType)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	switch {
+	case !other.IsNull():
+		resp.PlanValue = types.StringNull()
+	case !envType.IsUnknown() && envType.ValueString() != client.EnvironmentTypeAgent:
+		resp.PlanValue = types.StringNull()
+	case req.State.Raw.IsNull():
+		// A new agent environment: Paradime picks the target.
+		resp.PlanValue = types.StringUnknown()
+	default:
+		resp.PlanValue = req.StateValue
+	}
+}
+
+func isSet(v types.String) bool {
+	return !v.IsNull() && !v.IsUnknown()
 }
 
 func boolValue(b *bool) bool {

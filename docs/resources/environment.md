@@ -4,29 +4,48 @@ page_title: "paradime_environment Resource - paradime"
 subcategory: ""
 description: |-
   A Bolt (SCHEDULER) or DinoAI agent (AGENT) environment in a Paradime workspace.
+  Every workspace has a built-in Bolt environment with the slug production. It can't be created or deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the Terraform state.
+  Paradime refuses to delete the default environment of each type, and a Bolt environment an agent environment defers to: make another environment the default, or point the agent elsewhere, first.
 ---
 
 # paradime_environment (Resource)
 
 A Bolt (`SCHEDULER`) or DinoAI agent (`AGENT`) environment in a Paradime workspace.
 
+Every workspace has a built-in Bolt environment with the slug `production`. It can't be created or deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the Terraform state.
+
+Paradime refuses to delete the default environment of each type, and a Bolt environment an agent environment defers to: make another environment the default, or point the agent elsewhere, first.
+
 ## Example Usage
 
 ```terraform
-resource "paradime_environment" "production" {
-  slug        = "production"
-  type        = "SCHEDULER"
-  name        = "Production"
-  branch      = "main"
-  dbt_version = "1.10"
-  is_default  = true
+# Every workspace has a built-in `production` Bolt environment: import it to manage it.
+import {
+  to = paradime_environment.production
+  id = "production"
 }
 
-resource "paradime_environment" "dinoai" {
-  slug                 = "dinoai"
+resource "paradime_environment" "production" {
+  slug   = "production"
+  type   = "SCHEDULER"
+  name   = "Production"
+  branch = "main"
+}
+
+# A Bolt environment for CI runs, on the workspace's branch and dbt version.
+resource "paradime_environment" "ci" {
+  slug = "ci"
+  type = "SCHEDULER"
+  name = "CI"
+}
+
+# A DinoAI agent environment that defers to the CI environment's latest run.
+resource "paradime_environment" "review_agent" {
+  slug                 = "review-agent"
   type                 = "AGENT"
-  name                 = "DinoAI agents"
-  defer_to_environment = paradime_environment.production.slug
+  name                 = "Review agent"
+  dbt_version          = "1.10"
+  defer_to_environment = paradime_environment.ci.slug
 }
 ```
 
@@ -40,12 +59,12 @@ resource "paradime_environment" "dinoai" {
 
 ### Optional
 
-- `branch` (String) The git branch the environment's runs use. When left out, Paradime uses the workspace's; removing it from the configuration later keeps the current value.
-- `dbt_version` (String) The dbt version the environment's runs use. When left out, Paradime uses the workspace's; removing it from the configuration later keeps the current value.
-- `defer_to_environment` (String) For an `AGENT` environment: the slug of a Bolt environment whose latest run its runs defer to. Conflicts with `defer_to_schedule`.
-- `defer_to_schedule` (String) For an `AGENT` environment: the slug of a Bolt schedule whose runs its runs defer to. Conflicts with `defer_to_environment`.
-- `is_default` (Boolean) Whether this is the default environment of its type. Only `true` can be set: to move the default, set `is_default = true` on another environment. Left out, it is read from Paradime.
-- `slug` (String) The environment's slug: its id in the API, in schedules and in connections. Paradime makes one from the name when left out. Set it so that a retried apply finds the environment it created instead of creating another. Changing it replaces the environment.
+- `branch` (String) The git branch the environment's runs use. Left out, they use the workspace's default branch.
+- `dbt_version` (String) The dbt version the environment's runs use: one of the workspace's `supported_dbt_versions`. Left out, they use the workspace's dbt version. Changing a Bolt environment's version redeploys the workspace's Bolt schedules.
+- `defer_to_environment` (String) For an `AGENT` environment: the slug of the Bolt environment whose latest run its runs defer to. Conflicts with `defer_to_schedule`. When neither is set, a new agent environment defers to the default Bolt environment, as in the Paradime UI, and later changes made outside Terraform are kept.
+- `defer_to_schedule` (String) For an `AGENT` environment: the slug of the Bolt schedule whose runs its runs defer to. Conflicts with `defer_to_environment`.
+- `is_default` (Boolean) Whether runs of its type use this environment when they name none. Only `true` can be set: to move the default, set `is_default = true` on another environment. Left out, it is read from Paradime.
+- `slug` (String) The environment's slug: its id in the API, in schedules and in connections. Lowercase letters and digits in groups joined by single hyphens, at most 80 characters. Paradime makes one from the name when left out; set it so that a retried apply finds the environment it created instead of creating another. Changing it replaces the environment.
 - `workspace_uid` (String) The workspace the environment belongs to, for a company token. Defaults to the provider's `workspace_uid`. Changing it replaces the environment.
 
 ### Read-Only
@@ -61,8 +80,8 @@ The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/c
 
 ```shell
 # Import an environment by slug.
-terraform import paradime_environment.production production
+terraform import paradime_environment.ci ci
 
 # With a company token, import from another workspace than the provider's.
-terraform import paradime_environment.production <workspace_uid>/production
+terraform import paradime_environment.ci <workspace_uid>/ci
 ```

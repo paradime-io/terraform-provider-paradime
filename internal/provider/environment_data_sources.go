@@ -86,6 +86,12 @@ func (d *environmentDataSource) Metadata(_ context.Context, req datasource.Metad
 func (d *environmentDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, resp *datasource.SchemaResponse) {
 	attrs := environmentAttributes()
 	attrs["slug"] = schema.StringAttribute{Required: true, MarkdownDescription: "The slug of the environment to read."}
+	attrs["type"] = schema.StringAttribute{
+		Optional:            true,
+		Computed:            true,
+		MarkdownDescription: "`SCHEDULER` or `AGENT`. Only needed in an older workspace where a Bolt and an agent environment share the slug.",
+		Validators:          []validator.String{stringvalidator.OneOf(client.EnvironmentTypeScheduler, client.EnvironmentTypeAgent)},
+	}
 	attrs["workspace_uid"] = schema.StringAttribute{Optional: true, MarkdownDescription: "The workspace to read, for a company token. Defaults to the provider's."}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Reads one environment of a Paradime workspace by slug.",
@@ -98,13 +104,14 @@ func (d *environmentDataSource) Configure(_ context.Context, req datasource.Conf
 }
 
 func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
-	var slug, workspaceUID types.String
+	var slug, workspaceUID, envType types.String
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, pathRoot("slug"), &slug)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, pathRoot("type"), &envType)...)
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, pathRoot("workspace_uid"), &workspaceUID)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	env, err := d.client.GetEnvironment(ctx, workspaceUID.ValueString(), slug.ValueString())
+	env, err := d.client.GetEnvironment(ctx, workspaceUID.ValueString(), slug.ValueString(), envType.ValueString())
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the Paradime environment", err)
 		return

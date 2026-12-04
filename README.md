@@ -30,14 +30,16 @@ terraform {
 
 provider "paradime" {}  # reads PARADIME_API_ENDPOINT and PARADIME_API_SECRET
 
-resource "paradime_environment" "production" {
-  slug       = "production"
-  type       = "SCHEDULER"
-  name       = "Production"
-  branch     = "main"
-  is_default = true
+resource "paradime_environment" "ci" {
+  slug   = "ci"
+  type   = "SCHEDULER"
+  name   = "CI"
+  branch = "develop"
 }
 ```
+
+The built-in `production` environment can't be created or deleted: import it to manage it
+(see [`examples/resources/paradime_environment`](examples/resources/paradime_environment)).
 
 Credentials work as in the [Paradime Python SDK](https://github.com/paradime-io/paradime-python-sdk):
 
@@ -60,7 +62,9 @@ make generate   # format examples and regenerate docs/ — commit the result
 ```
 
 `make test` runs the real Terraform binary against a fake Paradime API
-(`internal/provider/fake_api_test.go`), so it needs no credentials. It uses `terraform` from
+(`internal/provider/fake_api_test.go`), so it needs no credentials. The fake follows the
+backend's rules (`business_logic/external_api/admin/` in `paradime-backend`): change it when
+they change. It uses `terraform` from
 `TF_ACC_TERRAFORM_PATH` when set, and downloads it otherwise.
 
 `make testacc` runs the acceptance tests against a real workspace. They create and delete

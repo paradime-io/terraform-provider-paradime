@@ -11,6 +11,17 @@ const EnvironmentTypeScheduler = "SCHEDULER"
 // EnvironmentTypeAgent is a DinoAI agent environment.
 const EnvironmentTypeAgent = "AGENT"
 
+// ProductionSlug is the slug of every workspace's built-in Bolt environment. It can't be
+// created or deleted through the API, only changed.
+const ProductionSlug = "production"
+
+// SlugPattern is the rule a slug given to the API must follow, with at most SlugMaxLength
+// characters (core/schedule/utils.py in the backend).
+const SlugPattern = `^[a-z0-9]+(?:-[a-z0-9]+)*$`
+
+// SlugMaxLength is the longest slug the API takes.
+const SlugMaxLength = 80
+
 const linkFields = `
 	slug
 	name
@@ -91,18 +102,26 @@ func (c *Client) ListEnvironments(ctx context.Context, workspaceUID, envType str
 	})
 }
 
-// GetEnvironment finds an environment by slug; nil when the workspace has none.
-func (c *Client) GetEnvironment(ctx context.Context, workspaceUID, slug string) (*Environment, error) {
-	environments, err := c.ListEnvironments(ctx, workspaceUID, "")
+// GetEnvironment finds an environment by slug, of envType when not empty; nil when the
+// workspace has none. A slug is unique across types for environments created since types
+// were introduced, but older workspaces can hold a Bolt and an agent environment with the
+// same slug: give the type to tell them apart.
+func (c *Client) GetEnvironment(ctx context.Context, workspaceUID, slug, envType string) (*Environment, error) {
+	environments, err := c.ListEnvironments(ctx, workspaceUID, envType)
 	if err != nil {
 		return nil, err
 	}
+	var found *Environment
 	for i := range environments {
-		if environments[i].Slug == slug {
-			return &environments[i], nil
+		if environments[i].Slug != slug {
+			continue
 		}
+		if found != nil {
+			return nil, fmt.Errorf("both a Bolt and an agent environment have the slug %q: give the type to choose one", slug)
+		}
+		found = &environments[i]
 	}
-	return nil, nil
+	return found, nil
 }
 
 // CreateEnvironmentInput creates an environment. With a Slug, sending the same input again

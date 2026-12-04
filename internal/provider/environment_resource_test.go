@@ -2,7 +2,10 @@ package provider
 
 import (
 	"regexp"
+	"sort"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
@@ -15,123 +18,189 @@ var testProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"paradime": providerserver.NewProtocol6WithError(New("test")()),
 }
 
-// These tests run the real Terraform binary against the fake API. They need no
-// credentials; set TF_ACC_TERRAFORM_PATH to use a local Terraform instead of downloading one.
+// These tests run the real Terraform binary against the fake API, whose rules follow the
+// backend's. They need no credentials; set TF_ACC_TERRAFORM_PATH to use a local Terraform
+// instead of downloading one. After each apply, the test framework also checks that a new
+// plan is empty, so a value that reads back differently from how it was planned fails.
 
-func TestEnvironmentResourceLifecycle(t *testing.T) {
+// slugs lists the fake's environments, sorted.
+func (f *fakeAPI) slugs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	slugs := make([]string, 0, len(f.environments))
+	for slug := range f.environments {
+		slugs = append(slugs, slug)
+	}
+	sort.Strings(slugs)
+	return slugs
+}
+
+// expectOnly checks, after destroy, that only these environments are left.
+func (f *fakeAPI) expectOnly(t *testing.T, want ...string) func(*terraform.State) error {
+	return func(*terraform.State) error {
+		if got := strings.Join(f.slugs(), ","); got != strings.Join(want, ",") {
+			t.Errorf("environments after destroy: %s, want %s", got, strings.Join(want, ","))
+		}
+		return nil
+	}
+}
+
+func TestEnvironmentLifecycle(t *testing.T) {
 	api := newFakeAPI(t)
+	staging := func(body string) string {
+		return api.providerConfig() + `
+resource "paradime_environment" "staging" {
+  slug = "staging"
+  type = "SCHEDULER"
+` + body + `
+}
+`
+	}
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy: func(*terraform.State) error {
-			if len(api.environments) != 0 {
-				t.Errorf("environments left after destroy: %v", api.environments)
-			}
-			return nil
-		},
+		CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
 		Steps: []resource.TestStep{
 			{
-				Config: api.providerConfig() + `
-resource "paradime_environment" "prod" {
-  slug   = "production"
-  type   = "SCHEDULER"
-  name   = "Production"
-  branch = "release"
-}
-`,
+				Config: staging(`
+  name        = "Staging"
+  branch      = "develop"
+  dbt_version = "1.9"
+`),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("paradime_environment.prod", "id", "production"),
-					resource.TestCheckResourceAttr("paradime_environment.prod", "branch", "release"),
-					resource.TestCheckResourceAttr("paradime_environment.prod", "dbt_version", "1.10"),
-					resource.TestCheckResourceAttr("paradime_environment.prod", "is_default", "false"),
-					resource.TestCheckResourceAttr("paradime_environment.prod", "created_at", "2026-12-04T10:00:00Z"),
-					resource.TestCheckNoResourceAttr("paradime_environment.prod", "defer_to_environment"),
+					resource.TestCheckResourceAttr("paradime_environment.staging", "id", "staging"),
+					resource.TestCheckResourceAttr("paradime_environment.staging", "branch", "develop"),
+					resource.TestCheckResourceAttr("paradime_environment.staging", "dbt_version", "1.9"),
+					resource.TestCheckResourceAttr("paradime_environment.staging", "is_default", "false"),
+					resource.TestCheckResourceAttr("paradime_environment.staging", "created_at", "2026-12-04T10:00:00Z"),
+					resource.TestCheckNoResourceAttr("paradime_environment.staging", "defer_to_environment"),
+					resource.TestCheckNoResourceAttr("paradime_environment.staging", "defer_to_schedule"),
 				),
 			},
 			{
-				// Rename in place, make it the default, and remove branch: it keeps its value.
+				// Removing branch and dbt_version falls back to the workspace's.
+				Config: staging(`name = "Pre-prod"`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("paradime_environment.staging", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("paradime_environment.staging", "name", "Pre-prod"),
+					resource.TestCheckNoResourceAttr("paradime_environment.staging", "branch"),
+					resource.TestCheckNoResourceAttr("paradime_environment.staging", "dbt_version"),
+				),
+			},
+			{
+				ResourceName:      "paradime_environment.staging",
+				ImportState:       true,
+				ImportStateId:     "staging",
+				ImportStateVerify: true,
+			},
+			{
+				// Someone sets a branch in the UI: Terraform sets it back to the workspace's.
+				PreConfig: func() {
+					api.do(func() {
+						branch := "hotfix"
+						api.environments["staging"].Branch = &branch
+					})
+				},
+				Config: staging(`name = "Pre-prod"`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("paradime_environment.staging", plancheck.ResourceActionUpdate),
+					},
+				},
+				Check: resource.TestCheckNoResourceAttr("paradime_environment.staging", "branch"),
+			},
+			{
+				// Changing the slug replaces the environment.
 				Config: api.providerConfig() + `
-resource "paradime_environment" "prod" {
-  slug       = "production"
-  type       = "SCHEDULER"
-  name       = "Prod"
-  is_default = true
+resource "paradime_environment" "staging" {
+  slug = "pre-prod"
+  type = "SCHEDULER"
+  name = "Pre-prod"
 }
 `,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
-						plancheck.ExpectResourceAction("paradime_environment.prod", plancheck.ResourceActionUpdate),
+						plancheck.ExpectResourceAction("paradime_environment.staging", plancheck.ResourceActionDestroyBeforeCreate),
 					},
 				},
-				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("paradime_environment.prod", "name", "Prod"),
-					resource.TestCheckResourceAttr("paradime_environment.prod", "branch", "release"),
-					resource.TestCheckResourceAttr("paradime_environment.prod", "is_default", "true"),
-				),
+				Check: func(*terraform.State) error {
+					if got := strings.Join(api.slugs(), ","); got != "dinoai,pre-prod,production" {
+						t.Errorf("environments: %s", got)
+					}
+					return nil
+				},
 			},
-			{
-				ResourceName:      "paradime_environment.prod",
-				ImportState:       true,
-				ImportStateId:     "production",
-				ImportStateVerify: true,
-			},
-			{
-				// An agent environment, minted slug, deferring to the Bolt environment.
-				Config: api.providerConfig() + `
-resource "paradime_environment" "prod" {
-  slug       = "production"
-  type       = "SCHEDULER"
-  name       = "Prod"
-  is_default = true
+		},
+	})
 }
 
+func TestAgentEnvironmentDeferTarget(t *testing.T) {
+	api := newFakeAPI(t)
+	agent := func(body string) string {
+		return api.providerConfig() + `
 resource "paradime_environment" "agent" {
-  type                 = "AGENT"
-  name                 = "Dino Agent"
-  defer_to_environment = paradime_environment.prod.slug
+  slug = "review"
+  type = "AGENT"
+  name = "Review agent"
+` + body + `
 }
-`,
+`
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
+		Steps: []resource.TestStep{
+			{
+				// Left out, Paradime points a new agent environment at the default Bolt
+				// environment, and the next plan is empty.
+				Config: agent(""),
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("paradime_environment.agent", "slug", "dino-agent"),
 					resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_environment", "production"),
+					resource.TestCheckNoResourceAttr("paradime_environment.agent", "defer_to_schedule"),
 				),
 			},
 			{
-				// Switch the agent to defer to a schedule.
-				Config: api.providerConfig() + `
-resource "paradime_environment" "prod" {
-  slug       = "production"
-  type       = "SCHEDULER"
-  name       = "Prod"
-  is_default = true
-}
-
-resource "paradime_environment" "agent" {
-  type              = "AGENT"
-  name              = "Dino Agent"
-  defer_to_schedule = "nightly"
-}
-`,
+				Config: agent(`defer_to_schedule = "nightly"`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckNoResourceAttr("paradime_environment.agent", "defer_to_environment"),
 					resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_schedule", "nightly"),
 				),
 			},
 			{
-				// Someone deletes the agent environment in the UI: Terraform creates it again.
-				PreConfig: func() { api.do(func() { delete(api.environments, "dino-agent") }) },
-				Config: api.providerConfig() + `
-resource "paradime_environment" "prod" {
-  slug       = "production"
-  type       = "SCHEDULER"
-  name       = "Prod"
-  is_default = true
+				// Removing it from the configuration keeps the current target.
+				Config: agent(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_schedule", "nightly"),
+			},
+			{
+				// Back to an environment, created in the same apply.
+				Config: agent(`defer_to_environment = paradime_environment.ci.slug`) + `
+resource "paradime_environment" "ci" {
+  slug = "ci"
+  type = "SCHEDULER"
+  name = "CI"
 }
-
-resource "paradime_environment" "agent" {
-  type              = "AGENT"
-  name              = "Dino Agent"
-  defer_to_schedule = "nightly"
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_environment", "ci"),
+					resource.TestCheckNoResourceAttr("paradime_environment.agent", "defer_to_schedule"),
+				),
+			},
+			{
+				// Someone deletes the agent environment in the UI: Terraform creates it again.
+				PreConfig: func() { api.do(func() { delete(api.environments, "review") }) },
+				Config: agent(`defer_to_environment = paradime_environment.ci.slug`) + `
+resource "paradime_environment" "ci" {
+  slug = "ci"
+  type = "SCHEDULER"
+  name = "CI"
 }
 `,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -139,95 +208,230 @@ resource "paradime_environment" "agent" {
 						plancheck.ExpectResourceAction("paradime_environment.agent", plancheck.ResourceActionCreate),
 					},
 				},
-				Check: resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_schedule", "nightly"),
+				Check: resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_environment", "ci"),
 			},
 			{
-				// Someone moves the default in the UI: Terraform moves it back.
-				PreConfig: func() {
-					api.do(func() {
-						api.environments["production"]["isDefault"] = false
-					})
-				},
-				Config: api.providerConfig() + `
-resource "paradime_environment" "prod" {
-  slug       = "production"
-  type       = "SCHEDULER"
-  name       = "Prod"
-  is_default = true
-}
-`,
-				Check: resource.TestCheckResourceAttr("paradime_environment.prod", "is_default", "true"),
-			},
-			{
-				// Changing the slug replaces the environment.
-				Config: api.providerConfig() + `
-resource "paradime_environment" "prod" {
-  slug = "prod"
+				// A target that doesn't exist is the API's NOT_FOUND.
+				Config: agent(`defer_to_schedule = "weekly"`) + `
+resource "paradime_environment" "ci" {
+  slug = "ci"
   type = "SCHEDULER"
-  name = "Prod"
+  name = "CI"
 }
 `,
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{
-						plancheck.ExpectResourceAction("paradime_environment.prod", plancheck.ResourceActionDestroyBeforeCreate),
-					},
-				},
-				Check: resource.TestCheckResourceAttr("paradime_environment.prod", "id", "prod"),
+				ExpectError: regexp.MustCompile(`no Bolt schedule with slug\s+"weekly"`),
+			},
+			{
+				// Point the agent elsewhere and remove its old target in one apply.
+				// Terraform runs both at once: the delete waits for the agent to move.
+				Config: agent(`defer_to_schedule = "nightly"`),
+				Check:  resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_schedule", "nightly"),
 			},
 		},
 	})
 }
 
-func TestEnvironmentResourceValidation(t *testing.T) {
+func TestDefaultEnvironment(t *testing.T) {
 	api := newFakeAPI(t)
+	config := func(stagingDefault bool) string {
+		production, staging := "is_default = true", ""
+		if stagingDefault {
+			production, staging = "", "is_default = true"
+		}
+		return api.providerConfig() + `
+import {
+  to = paradime_environment.production
+  id = "production"
+}
+
+resource "paradime_environment" "production" {
+  slug = "production"
+  type = "SCHEDULER"
+  name = "Production"
+  ` + production + `
+}
+
+resource "paradime_environment" "staging" {
+  slug = "staging"
+  type = "SCHEDULER"
+  name = "Staging"
+  ` + staging + `
+}
+`
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		// Destroying the production environment only removes it from the state.
+		CheckDestroy: api.expectOnly(t, "dinoai", "production"),
+		Steps: []resource.TestStep{
+			{
+				Config: config(true),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("paradime_environment.staging", "is_default", "true"),
+					// Read again after staging took the default.
+					resource.TestCheckResourceAttr("paradime_environment.production", "is_default", "true"),
+				),
+				// production read is_default before staging took it: the refresh shows it.
+				ExpectNonEmptyPlan: false,
+			},
+			{
+				// Someone moves the default in the UI: Terraform moves it back.
+				PreConfig: func() {
+					api.do(func() {
+						api.environments["staging"].IsDefault = false
+						api.environments["production"].IsDefault = true
+					})
+				},
+				Config: config(true),
+				Check:  resource.TestCheckResourceAttr("paradime_environment.staging", "is_default", "true"),
+			},
+			{
+				// The default can't be deleted: Paradime's message says what to do.
+				Config: api.providerConfig() + `
+resource "paradime_environment" "production" {
+  slug = "production"
+  type = "SCHEDULER"
+  name = "Production"
+}
+`,
+				ExpectError: regexp.MustCompile(`make\s+another\s+one\s+the\s+default\s+first`),
+			},
+			{
+				// Moving the default to production first lets staging go.
+				Config: config(false),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("paradime_environment.production", "is_default", "true"),
+					// staging's state says true until the next refresh: it had no change to
+					// apply, so Terraform did not read it again. Paradime has it right.
+					func(*terraform.State) error {
+						var got bool
+						api.do(func() { got = api.environments["staging"].IsDefault })
+						if got {
+							t.Error("staging is still the default")
+						}
+						return nil
+					},
+				),
+			},
+		},
+	})
+}
+
+func TestProductionEnvironment(t *testing.T) {
+	api := newFakeAPI(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
+		Steps: []resource.TestStep{
+			{
+				// It can't be created: the error says to import it, before any API call.
+				Config: api.providerConfig() + `
+resource "paradime_environment" "production" {
+  slug = "production"
+  type = "SCHEDULER"
+  name = "Production"
+}
+`,
+				ExpectError: regexp.MustCompile(`Import it to manage it`),
+			},
+			{
+				// Import it and change it.
+				Config: api.providerConfig() + `
+import {
+  to = paradime_environment.production
+  id = "production"
+}
+
+resource "paradime_environment" "production" {
+  slug   = "production"
+  type   = "SCHEDULER"
+  name   = "Prod"
+  branch = "main"
+}
+`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("paradime_environment.production", "name", "Prod"),
+					resource.TestCheckResourceAttr("paradime_environment.production", "branch", "main"),
+					resource.TestCheckResourceAttr("paradime_environment.production", "is_default", "true"),
+				),
+			},
+		},
+	})
+	if n := api.requests["adminCreateEnvironment"]; n != 0 {
+		t.Errorf("createEnvironment called %d times, want 0", n)
+	}
+	if n := api.requests["adminDeleteEnvironment"]; n != 0 {
+		t.Errorf("deleteEnvironment called %d times, want 0", n)
+	}
+}
+
+func TestEnvironmentSlugConflict(t *testing.T) {
+	api := newFakeAPI(t)
+	api.do(func() {
+		api.environments["staging"] = &fakeEnvironment{Slug: "staging", Type: "SCHEDULER", Name: "Staging (UI)"}
+	})
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{
 				Config: api.providerConfig() + `
-resource "paradime_environment" "x" {
-  type       = "SCHEDULER"
-  name       = "X"
-  is_default = false
+resource "paradime_environment" "staging" {
+  slug = "staging"
+  type = "SCHEDULER"
+  name = "Staging"
 }
 `,
-				ExpectError: regexp.MustCompile(`is_default can only be true`),
+				ExpectError: regexp.MustCompile(`(?s)CONFLICT.*import it`),
 			},
 			{
+				// The same settings adopt it: Paradime returns the existing environment.
 				Config: api.providerConfig() + `
-resource "paradime_environment" "x" {
-  type                 = "SCHEDULER"
-  name                 = "X"
-  defer_to_environment = "production"
+resource "paradime_environment" "staging" {
+  slug = "staging"
+  type = "SCHEDULER"
+  name = "Staging (UI)"
 }
 `,
-				ExpectError: regexp.MustCompile(`Only agent environments defer`),
-			},
-			{
-				Config: api.providerConfig() + `
-resource "paradime_environment" "x" {
-  type                 = "AGENT"
-  name                 = "X"
-  defer_to_environment = "production"
-  defer_to_schedule    = "nightly"
-}
-`,
-				ExpectError: regexp.MustCompile(`Invalid Attribute Combination`),
-			},
-			{
-				Config: api.providerConfig() + `
-resource "paradime_environment" "x" {
-  type = "STAGING"
-  name = "X"
-}
-`,
-				ExpectError: regexp.MustCompile(`value must be one of`),
+				Check: resource.TestCheckResourceAttr("paradime_environment.staging", "id", "staging"),
 			},
 		},
 	})
-	if len(api.requests) != 0 {
-		t.Errorf("invalid configurations reached the API: %v", api.requests)
+}
+
+func TestEnvironmentValidation(t *testing.T) {
+	api := newFakeAPI(t)
+	invalid := map[string]struct{ body, err string }{
+		"is_default false":      {`type = "SCHEDULER"` + "\n" + `name = "X"` + "\n" + `is_default = false`, `is_default can only be true`},
+		"defer on bolt":         {`type = "SCHEDULER"` + "\n" + `name = "X"` + "\n" + `defer_to_environment = "production"`, `Only agent environments defer`},
+		"both defer targets":    {`type = "AGENT"` + "\n" + `name = "X"` + "\n" + `defer_to_environment = "production"` + "\n" + `defer_to_schedule = "nightly"`, `Invalid Attribute Combination`},
+		"unknown type":          {`type = "STAGING"` + "\n" + `name = "X"`, `value must be one of`},
+		"bad slug":              {`type = "SCHEDULER"` + "\n" + `name = "X"` + "\n" + `slug = "Staging_1"`, `lowercase letters and digits`},
+		"slug too long":         {`type = "SCHEDULER"` + "\n" + `name = "X"` + "\n" + `slug = "` + strings.Repeat("a", 81) + `"`, `string length must be between 1 and 80`},
+		"padded name":           {`type = "SCHEDULER"` + "\n" + `name = " X "`, `must not be blank`},
+		"blank branch":          {`type = "SCHEDULER"` + "\n" + `name = "X"` + "\n" + `branch = ""`, `string length must be at least 1`},
+		"unsupported dbt (API)": {`type = "SCHEDULER"` + "\n" + `name = "X"` + "\n" + `dbt_version = "0.1"`, `VALIDATION_FAILED: dbt version "0.1"`},
+	}
+	names := make([]string, 0, len(invalid))
+	for name := range invalid {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	steps := make([]resource.TestStep, 0, len(names))
+	for _, name := range names {
+		c := invalid[name]
+		steps = append(steps, resource.TestStep{
+			Config:      api.providerConfig() + "resource \"paradime_environment\" \"x\" {\n" + c.body + "\n}\n",
+			ExpectError: regexp.MustCompile(c.err),
+		})
+	}
+	resource.UnitTest(t, resource.TestCase{ProtoV6ProviderFactories: testProviderFactories, Steps: steps})
+
+	// Only the dbt version is left for the API to refuse.
+	if got := api.requests["adminCreateEnvironment"]; got != 1 {
+		t.Errorf("createEnvironment called %d times, want 1", got)
 	}
 }
 
@@ -239,42 +443,48 @@ func TestDataSources(t *testing.T) {
 		Steps: []resource.TestStep{
 			{
 				Config: api.providerConfig() + `
-resource "paradime_environment" "prod" {
-  slug = "production"
-  type = "SCHEDULER"
-  name = "Production"
-}
-
-resource "paradime_environment" "agent" {
-  slug = "agent"
-  type = "AGENT"
-  name = "Agent"
+resource "paradime_environment" "staging" {
+  slug   = "staging"
+  type   = "SCHEDULER"
+  name   = "Staging"
+  branch = "develop"
 }
 
 data "paradime_workspace" "this" {}
 
-data "paradime_environment" "prod" {
-  slug = paradime_environment.prod.slug
+data "paradime_environment" "staging" {
+  slug = paradime_environment.staging.slug
+}
+
+data "paradime_environment" "dinoai" {
+  slug = "dinoai"
+  type = "AGENT"
 }
 
 data "paradime_environments" "bolt" {
   type       = "SCHEDULER"
-  depends_on = [paradime_environment.prod, paradime_environment.agent]
+  depends_on = [paradime_environment.staging]
 }
 
 data "paradime_environments" "all" {
-  depends_on = [paradime_environment.prod, paradime_environment.agent]
+  depends_on = [paradime_environment.staging]
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("data.paradime_workspace.this", "uid", "ws-1"),
 					resource.TestCheckResourceAttr("data.paradime_workspace.this", "supported_dbt_versions.#", "2"),
-					resource.TestCheckResourceAttr("data.paradime_environment.prod", "name", "Production"),
-					resource.TestCheckResourceAttr("data.paradime_environment.prod", "variable_names.0", "DBT_TARGET"),
-					resource.TestCheckResourceAttr("data.paradime_environment.prod", "has_warehouse_connection", "false"),
-					resource.TestCheckResourceAttr("data.paradime_environments.bolt", "environments.#", "1"),
+					resource.TestCheckResourceAttr("data.paradime_environment.staging", "name", "Staging"),
+					resource.TestCheckResourceAttr("data.paradime_environment.staging", "type", "SCHEDULER"),
+					resource.TestCheckResourceAttr("data.paradime_environment.staging", "branch", "develop"),
+					resource.TestCheckNoResourceAttr("data.paradime_environment.staging", "dbt_version"),
+					resource.TestCheckResourceAttr("data.paradime_environment.staging", "variable_names.0", "DBT_TARGET"),
+					resource.TestCheckResourceAttr("data.paradime_environment.staging", "has_warehouse_connection", "false"),
+					resource.TestCheckResourceAttr("data.paradime_environment.dinoai", "defer_to_environment", "production"),
+					resource.TestCheckResourceAttr("data.paradime_environment.dinoai", "is_default", "true"),
+					resource.TestCheckResourceAttr("data.paradime_environments.bolt", "environments.#", "2"),
 					resource.TestCheckResourceAttr("data.paradime_environments.bolt", "environments.0.slug", "production"),
-					resource.TestCheckResourceAttr("data.paradime_environments.all", "environments.#", "2"),
+					resource.TestCheckResourceAttr("data.paradime_environments.bolt", "environments.1.slug", "staging"),
+					resource.TestCheckResourceAttr("data.paradime_environments.all", "environments.#", "3"),
 				),
 			},
 			{
@@ -318,11 +528,10 @@ resource "paradime_environment" "other_ws" {
 `,
 			},
 			{
-				ResourceName:            "paradime_environment.other_ws",
-				ImportState:             true,
-				ImportStateId:           "ws-other/b",
-				ImportStateVerify:       true,
-				ImportStateVerifyIgnore: []string{},
+				ResourceName:      "paradime_environment.other_ws",
+				ImportState:       true,
+				ImportStateId:     "ws-other/b",
+				ImportStateVerify: true,
 			},
 		},
 	})
@@ -333,4 +542,40 @@ resource "paradime_environment" "other_ws" {
 	if !headers["ws-provider"] || !headers["ws-other"] || len(headers) != 2 {
 		t.Errorf("create sent workspace headers %v, want ws-provider and ws-other", api.workspaceHeaders["adminCreateEnvironment"])
 	}
+}
+
+func TestDeleteGivesUpWhenAgentsKeepDeferring(t *testing.T) {
+	timeout, interval := deferWaitTimeout, deferPollInterval
+	deferWaitTimeout, deferPollInterval = 300*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { deferWaitTimeout, deferPollInterval = timeout, interval })
+
+	api := newFakeAPI(t)
+	ci := api.providerConfig() + `
+resource "paradime_environment" "ci" {
+  slug = "ci"
+  type = "SCHEDULER"
+  name = "CI"
+}
+`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
+		Steps: []resource.TestStep{
+			{Config: ci},
+			{
+				// An agent made in the UI defers to it: the delete waits, then says why.
+				PreConfig: func() {
+					api.do(func() {
+						api.environments["ui-agent"] = &fakeEnvironment{Slug: "ui-agent", Type: "AGENT", Name: "UI agent", DeferEnvironment: "ci"}
+					})
+				},
+				Config:      api.providerConfig(),
+				ExpectError: regexp.MustCompile(`(?s)waited 300ms for agent environments\s+"ui-agent"`),
+			},
+			{
+				PreConfig: func() { api.do(func() { delete(api.environments, "ui-agent") }) },
+				Config:    api.providerConfig(),
+			},
+		},
+	})
 }
