@@ -15,13 +15,16 @@ Admin API.
 | Resource | `paradime_warehouse_connection` | Warehouse connections: Bolt, agent, shared Code IDE and Radar cost |
 | Resource | `paradime_integration` | Credential-based integrations: Looker, Fivetran, Datadog, Tableau, Power BI and others |
 | Resource | `paradime_consumption_budget` | Monthly DinoAI consumption budgets: company, workspace, user, agents |
-| Data source | `paradime_workspace` | The workspace and its settings |
-| Data source | `paradime_environment` | One environment, by slug |
-| Data source | `paradime_environments` | Every environment, optionally of one type |
 | Resource | `paradime_environment_variable` | One environment variable of the workspace or of an environment |
 | Resource | `paradime_alert_notifications` | Where the workspace's Bolt system alerts go: admins' email, Slack |
 | Resource | `paradime_external_secrets_provider` | An external secret manager: AWS, Azure or GCP |
+| Resource | `paradime_bolt_schedule` | Bolt schedules created in the UI or through the API (not those in `paradime_schedules.yml`) |
+| Resource | `paradime_bolt_trigger_url` | Trigger URLs that start a Bolt schedule, with their secrets |
+| Data source | `paradime_workspace` | The workspace and its settings |
+| Data source | `paradime_environment` | One environment, by slug |
+| Data source | `paradime_environments` | Every environment, optionally of one type |
 | Data source | `paradime_environment_variables` | The names of the workspace's or an environment's variables |
+| Data source | `paradime_bolt_schedules` | Bolt schedules created in the UI or through the API |
 
 See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.
 
