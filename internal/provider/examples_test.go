@@ -16,6 +16,8 @@ func TestExamples(t *testing.T) {
 		"../../examples/resources/paradime_environment/resource.tf",
 		"../../examples/resources/paradime_workspace/resource.tf",
 		"../../examples/resources/paradime_warehouse_connection/resource.tf",
+		"../../examples/resources/paradime_integration/resource.tf",
+		"../../examples/resources/paradime_consumption_budget/resource.tf",
 		"../../examples/data-sources/paradime_workspace/data-source.tf",
 		"../../examples/data-sources/paradime_environment/data-source.tf",
 		"../../examples/data-sources/paradime_environments/data-source.tf",

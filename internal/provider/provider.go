@@ -146,6 +146,8 @@ func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resour
 		NewEnvironmentVariableResource,
 		NewAlertNotificationsResource,
 		NewExternalSecretsProviderResource,
+		NewIntegrationResource,
+		NewConsumptionBudgetResource,
 	}
 }
 
