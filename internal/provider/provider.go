@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/hashicorp/terraform-plugin-framework/action"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
@@ -23,7 +24,10 @@ const (
 	envWorkspaceUID = "PARADIME_WORKSPACE_UID"
 )
 
-var _ provider.Provider = (*paradimeProvider)(nil)
+var (
+	_ provider.Provider            = (*paradimeProvider)(nil)
+	_ provider.ProviderWithActions = (*paradimeProvider)(nil)
+)
 
 // New returns a function that builds the provider, for providerserver.Serve.
 func New(version string) func() provider.Provider {
@@ -136,6 +140,7 @@ func (p *paradimeProvider) Configure(ctx context.Context, req provider.Configure
 	}
 	resp.DataSourceData = c
 	resp.ResourceData = c
+	resp.ActionData = c
 }
 
 func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resource {
@@ -171,6 +176,14 @@ func (p *paradimeProvider) DataSources(_ context.Context) []func() datasource.Da
 		NewBoltSchedulesDataSource,
 		NewSetupStatusDataSource,
 		NewUsersDataSource,
+	}
+}
+
+// Actions need Terraform 1.14 or later.
+func (p *paradimeProvider) Actions(_ context.Context) []func() action.Action {
+	return []func() action.Action{
+		NewBoltRunAction,
+		NewDeployBoltSchedulesAction,
 	}
 }
 
