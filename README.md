@@ -16,6 +16,10 @@ Admin API.
 | Data source | `paradime_workspace` | The workspace and its settings |
 | Data source | `paradime_environment` | One environment, by slug |
 | Data source | `paradime_environments` | Every environment, optionally of one type |
+| Resource | `paradime_environment_variable` | One environment variable of the workspace or of an environment |
+| Resource | `paradime_alert_notifications` | Where the workspace's Bolt system alerts go: admins' email, Slack |
+| Resource | `paradime_external_secrets_provider` | An external secret manager: AWS, Azure or GCP |
+| Data source | `paradime_environment_variables` | The names of the workspace's or an environment's variables |
 
 See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.
 

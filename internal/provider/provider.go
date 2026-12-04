@@ -143,6 +143,9 @@ func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resour
 		NewEnvironmentResource,
 		NewWorkspaceResource,
 		NewWarehouseConnectionResource,
+		NewEnvironmentVariableResource,
+		NewAlertNotificationsResource,
+		NewExternalSecretsProviderResource,
 	}
 }
 
@@ -151,6 +154,7 @@ func (p *paradimeProvider) DataSources(_ context.Context) []func() datasource.Da
 		NewWorkspaceDataSource,
 		NewEnvironmentDataSource,
 		NewEnvironmentsDataSource,
+		NewEnvironmentVariablesDataSource,
 	}
 }
 
