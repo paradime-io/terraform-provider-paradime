@@ -13,6 +13,9 @@ Admin API.
 | Resource | `paradime_workspace` | Workspaces (company token) |
 | Resource | `paradime_environment` | Bolt (`SCHEDULER`) and DinoAI agent (`AGENT`) environments |
 | Resource | `paradime_warehouse_connection` | Warehouse connections: Bolt, agent, shared Code IDE and Radar cost |
+| Resource | `paradime_dinoai_agent` | DinoAI agent definitions (not those from `.dinoai/agents/`) |
+| Resource | `paradime_dinoai_agent_graph` | Which DinoAI agents delegate to which, per workspace |
+| Resource | `paradime_dinoai_settings` | A workspace's DinoAI settings |
 | Data source | `paradime_workspace` | The workspace and its settings |
 | Data source | `paradime_environment` | One environment, by slug |
 | Data source | `paradime_environments` | Every environment, optionally of one type |
