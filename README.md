@@ -26,6 +26,9 @@ Admin API.
 | Resource | `paradime_auto_join_domains` | Email domains whose users join a workspace without an invitation |
 | Resource | `paradime_company_api_key` | Company API keys (company token) |
 | Resource | `paradime_workspace_api_key` | Workspace API keys |
+| Resource | `paradime_dinoai_agent` | DinoAI agent definitions (not those from `.dinoai/agents/`) |
+| Resource | `paradime_dinoai_agent_graph` | Which DinoAI agents delegate to which, per workspace |
+| Resource | `paradime_dinoai_settings` | A workspace's DinoAI settings |
 | Data source | `paradime_workspace` | The workspace and its settings |
 | Data source | `paradime_environment` | One environment, by slug |
 | Data source | `paradime_environments` | Every environment, optionally of one type |

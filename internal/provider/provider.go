@@ -156,6 +156,9 @@ func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resour
 		NewAutoJoinDomainsResource,
 		NewCompanyAPIKeyResource,
 		NewWorkspaceAPIKeyResource,
+		NewDinoAIAgentResource,
+		NewDinoAIAgentGraphResource,
+		NewDinoAISettingsResource,
 	}
 }
 
