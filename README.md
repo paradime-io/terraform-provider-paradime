@@ -13,9 +13,12 @@ Admin API.
 | Resource | `paradime_workspace` | Workspaces (company token) |
 | Resource | `paradime_environment` | Bolt (`SCHEDULER`) and DinoAI agent (`AGENT`) environments |
 | Resource | `paradime_warehouse_connection` | Warehouse connections: Bolt, agent, shared Code IDE and Radar cost |
+| Resource | `paradime_git_deploy_key` | The workspace's deploy key, and its rotation |
+| Resource | `paradime_git_repository` | The workspace's git repository: deploy key, GitHub App or GitLab |
 | Data source | `paradime_workspace` | The workspace and its settings |
 | Data source | `paradime_environment` | One environment, by slug |
 | Data source | `paradime_environments` | Every environment, optionally of one type |
+| Data source | `paradime_setup_status` | The workspace's onboarding checklist |
 
 See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.
 
