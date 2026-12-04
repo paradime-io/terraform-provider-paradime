@@ -135,6 +135,16 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 		ferr *fakeError
 		env  *fakeEnvironment
 	)
+	for _, h := range fakeAccountHandlers {
+		if data, ferr, handled := h(f, op, r.Header.Get(client.WorkspaceHeader), body.Variables); handled {
+			if ferr != nil {
+				writeError(w, ferr)
+				return
+			}
+			writeJSON(w, map[string]any{"data": data})
+			return
+		}
+	}
 	if data, ferr, handled := f.handleAccount(op, r.Header.Get(client.WorkspaceHeader), body.Variables); handled {
 		if ferr != nil {
 			writeError(w, ferr)
@@ -155,6 +165,16 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	f.use(ws)
 	defer f.use(f.workspaces["ws-1"])
+	for _, h := range fakeWorkspaceHandlers {
+		if data, ferr, handled := h(f, ws, op, body.Variables); handled {
+			if ferr != nil {
+				writeError(w, ferr)
+				return
+			}
+			writeJSON(w, map[string]any{"data": data})
+			return
+		}
+	}
 	if data, ferr, handled := f.handleConnections(op, body.Variables); handled {
 		if ferr != nil {
 			writeError(w, ferr)

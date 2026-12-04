@@ -22,6 +22,32 @@ type fakeWorkspace struct {
 	environments map[string]*fakeEnvironment
 	deleted      map[string]*fakeEnvironment
 	connections  map[string]*fakeConnection
+	// ext holds the state of other parts of the API, by a key each part picks.
+	ext map[string]any
+}
+
+// Extension point for the parts of the fake added in their own files: register a handler
+// from an init function. A handler answers the operations it knows, with handled true, and
+// leaves the rest.
+var (
+	// fakeAccountHandlers run before a workspace is picked, for account-wide operations;
+	// header is the X-Paradime-Workspace header.
+	fakeAccountHandlers []func(f *fakeAPI, op, header string, variables map[string]any) (data any, ferr *fakeError, handled bool)
+	// fakeWorkspaceHandlers run for the workspace in X-Paradime-Workspace (ws-1 when absent).
+	fakeWorkspaceHandlers []func(f *fakeAPI, ws *fakeWorkspace, op string, variables map[string]any) (data any, ferr *fakeError, handled bool)
+)
+
+// extState returns ws's state under key, creating it with create the first time.
+func extState[T any](ws *fakeWorkspace, key string, create func() T) T {
+	if ws.ext == nil {
+		ws.ext = map[string]any{}
+	}
+	v, ok := ws.ext[key]
+	if !ok {
+		v = create()
+		ws.ext[key] = v
+	}
+	return v.(T)
 }
 
 type fakeConnection struct {
@@ -450,3 +476,6 @@ func (f *fakeAPI) addWorkspace(uid string) {
 		}
 	})
 }
+
+// Used by the parts of the fake that register handlers.
+var _ = extState[map[string]any]
