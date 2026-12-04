@@ -13,9 +13,12 @@ Admin API.
 | Resource | `paradime_workspace` | Workspaces (company token) |
 | Resource | `paradime_environment` | Bolt (`SCHEDULER`) and DinoAI agent (`AGENT`) environments |
 | Resource | `paradime_warehouse_connection` | Warehouse connections: Bolt, agent, shared Code IDE and Radar cost |
+| Resource | `paradime_bolt_schedule` | Bolt schedules created in the UI or through the API (not those in `paradime_schedules.yml`) |
+| Resource | `paradime_bolt_trigger_url` | Trigger URLs that start a Bolt schedule, with their secrets |
 | Data source | `paradime_workspace` | The workspace and its settings |
 | Data source | `paradime_environment` | One environment, by slug |
 | Data source | `paradime_environments` | Every environment, optionally of one type |
+| Data source | `paradime_bolt_schedules` | Bolt schedules created in the UI or through the API |
 
 See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.
 
