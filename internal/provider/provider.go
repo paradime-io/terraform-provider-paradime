@@ -51,7 +51,7 @@ func (p *paradimeProvider) Metadata(_ context.Context, _ provider.MetadataReques
 
 func (p *paradimeProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manage a Paradime workspace through the Paradime Admin API.\n\n" +
+		MarkdownDescription: "Manage Paradime through the Paradime Admin and Bolt APIs.\n\n" +
 			"Generate API credentials in the Paradime workspace or account settings. A bearer token " +
 			"(`prdm_wsp_...` for one workspace, `prdm_cmp_...` for a company) goes in `api_secret` and " +
 			"needs no `api_key`. A legacy key and secret pair needs both.",

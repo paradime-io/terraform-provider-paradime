@@ -1,10 +1,10 @@
 # Terraform Provider for Paradime
 
-Manage a [Paradime](https://www.paradime.io) workspace with Terraform, through the Paradime
-Admin API.
+Manage [Paradime](https://www.paradime.io) with Terraform, through the Paradime Admin and Bolt
+APIs: workspaces, environments, warehouse connections, git, users and API keys, environment
+variables, alerts, integrations, budgets, Bolt schedules and Trigger URLs, and DinoAI agents.
 
-> **Status: pre-release.** The provider covers the Admin API first; Bolt schedules and
-> Trigger URLs come later. Not yet on the Terraform Registry.
+> **Status: pre-release.** Not yet on the Terraform Registry.
 
 ## What it manages
 
@@ -92,8 +92,8 @@ they change. It uses `terraform` from
 `TF_ACC_TERRAFORM_PATH` when set, and downloads it otherwise.
 
 `make testacc` runs the acceptance tests against a real account. Each test creates its own
-workspace, `tf-acc-...`, and deletes it at the end. They need a company token with the Workspace
-admin, Environment admin and Warehouse connections admin capabilities, on the Enterprise plan.
+workspace, `tf-acc-...`, and deletes it at the end. They need a company token with every
+capability, on the Enterprise plan.
 Warehouse connections use an in-memory DuckDB database, so no warehouse is needed.
 
 ```sh
