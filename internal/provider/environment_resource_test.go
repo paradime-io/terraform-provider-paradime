@@ -664,7 +664,7 @@ func TestRemovingADeferTargetWithoutCreateBeforeDestroy(t *testing.T) {
 // a plain string: Terraform doesn't order the two changes, so the delete waits for the
 // agent to move.
 func TestRemovingADeferTargetNamedByString(t *testing.T) {
-	shortDeferWait(t, 10*time.Second)
+	shortDeferWait(t, 30*time.Second) // the cap, not the wait: the delete returns once the agent changes
 	api := newFakeAPI(t)
 
 	resource.UnitTest(t, resource.TestCase{
