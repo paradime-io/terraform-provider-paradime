@@ -746,10 +746,3 @@ func boolPtr(b types.Bool) *bool {
 	v := b.ValueBool()
 	return &v
 }
-
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
-}

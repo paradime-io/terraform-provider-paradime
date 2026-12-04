@@ -177,7 +177,7 @@ func (r *dinoAIAgentGraphResource) Create(ctx context.Context, req resource.Crea
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	ws, err := resolveWorkspace(ctx, r.client, plan.WorkspaceUID)
+	ws, err := resolveWorkspace(ctx, r.client, plan.WorkspaceUID.ValueString())
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the provider's workspace", err)
 		return

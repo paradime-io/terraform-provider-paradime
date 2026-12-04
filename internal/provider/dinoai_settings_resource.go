@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
-	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
@@ -73,47 +72,7 @@ func singletonWorkspaceAttribute(what string) schema.StringAttribute {
 		MarkdownDescription: "The workspace whose " + what + " these are, for a company token. Defaults to the provider's `workspace_uid`. Changing it replaces the resource.",
 		Optional:            true,
 		Validators:          []validator.String{stringvalidator.LengthAtLeast(1)},
-		PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
-	}
-}
-
-// resolveWorkspace returns the uid of the workspace a resource with workspace_uid uid acts
-// on: uid, else the provider's, else the one the key belongs to.
-func resolveWorkspace(ctx context.Context, c *client.Client, uid types.String) (string, error) {
-	if isSet(uid) {
-		return uid.ValueString(), nil
-	}
-	if c.WorkspaceUID() != "" {
-		return c.WorkspaceUID(), nil
-	}
-	ws, err := c.GetWorkspace(ctx, "")
-	if err != nil {
-		return "", err
-	}
-	if ws == nil {
-		return "", fmt.Errorf("the API returned no workspace for the provider's key")
-	}
-	return ws.UID, nil
-}
-
-// importSingleton takes a workspace uid. It sets workspace_uid only for another workspace
-// than the provider's, so a configuration that leaves workspace_uid out matches.
-func importSingleton(ctx context.Context, c *client.Client, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	if req.ID == "" {
-		resp.Diagnostics.AddError("Invalid import ID", "Expected the workspace's uid.")
-		return
-	}
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
-	if c == nil {
-		return
-	}
-	own, err := resolveWorkspace(ctx, c, types.StringNull())
-	if err != nil {
-		apiError(&resp.Diagnostics, "Could not read the provider's workspace", err)
-		return
-	}
-	if own != req.ID {
-		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("workspace_uid"), req.ID)...)
+		PlanModifiers:       []planmodifier.String{singletonWorkspaceUID()},
 	}
 }
 
@@ -122,7 +81,7 @@ func (r *dinoAISettingsResource) Configure(_ context.Context, req resource.Confi
 }
 
 func (r *dinoAISettingsResource) set(ctx context.Context, m *dinoAISettingsModel) error {
-	ws, err := resolveWorkspace(ctx, r.client, m.WorkspaceUID)
+	ws, err := resolveWorkspace(ctx, r.client, m.WorkspaceUID.ValueString())
 	if err != nil {
 		return err
 	}
