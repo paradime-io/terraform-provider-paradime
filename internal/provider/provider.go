@@ -143,6 +143,8 @@ func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resour
 		NewEnvironmentResource,
 		NewWorkspaceResource,
 		NewWarehouseConnectionResource,
+		NewIntegrationResource,
+		NewConsumptionBudgetResource,
 	}
 }
 
