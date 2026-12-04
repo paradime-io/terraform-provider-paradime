@@ -20,11 +20,14 @@ Admin API.
 | Resource | `paradime_external_secrets_provider` | An external secret manager: AWS, Azure or GCP |
 | Resource | `paradime_bolt_schedule` | Bolt schedules created in the UI or through the API (not those in `paradime_schedules.yml`) |
 | Resource | `paradime_bolt_trigger_url` | Trigger URLs that start a Bolt schedule, with their secrets |
+| Resource | `paradime_git_deploy_key` | The workspace's deploy key, and its rotation |
+| Resource | `paradime_git_repository` | The workspace's git repository: deploy key, GitHub App or GitLab |
 | Data source | `paradime_workspace` | The workspace and its settings |
 | Data source | `paradime_environment` | One environment, by slug |
 | Data source | `paradime_environments` | Every environment, optionally of one type |
 | Data source | `paradime_environment_variables` | The names of the workspace's or an environment's variables |
 | Data source | `paradime_bolt_schedules` | Bolt schedules created in the UI or through the API |
+| Data source | `paradime_setup_status` | The workspace's onboarding checklist |
 
 See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.
 

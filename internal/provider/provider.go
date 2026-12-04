@@ -150,6 +150,8 @@ func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resour
 		NewConsumptionBudgetResource,
 		NewBoltScheduleResource,
 		NewBoltTriggerURLResource,
+		NewGitDeployKeyResource,
+		NewGitRepositoryResource,
 	}
 }
 
@@ -160,6 +162,7 @@ func (p *paradimeProvider) DataSources(_ context.Context) []func() datasource.Da
 		NewEnvironmentsDataSource,
 		NewEnvironmentVariablesDataSource,
 		NewBoltSchedulesDataSource,
+		NewSetupStatusDataSource,
 	}
 }
 
