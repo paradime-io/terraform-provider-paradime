@@ -1,0 +1,101 @@
+# Terraform Provider for Paradime
+
+Manage a [Paradime](https://www.paradime.io) workspace with Terraform, through the Paradime
+Admin API.
+
+> **Status: pre-release.** The provider covers the Admin API first; Bolt schedules and
+> Trigger URLs come later. Not yet on the Terraform Registry.
+
+## What it manages
+
+| Type | Name | |
+|---|---|---|
+| Resource | `paradime_environment` | Bolt (`SCHEDULER`) and DinoAI agent (`AGENT`) environments |
+| Data source | `paradime_workspace` | The workspace and its settings |
+| Data source | `paradime_environment` | One environment, by slug |
+| Data source | `paradime_environments` | Every environment, optionally of one type |
+
+See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.
+
+## Using the provider
+
+```terraform
+terraform {
+  required_providers {
+    paradime = {
+      source = "paradime-io/paradime"
+    }
+  }
+}
+
+provider "paradime" {}  # reads PARADIME_API_ENDPOINT and PARADIME_API_SECRET
+
+resource "paradime_environment" "production" {
+  slug       = "production"
+  type       = "SCHEDULER"
+  name       = "Production"
+  branch     = "main"
+  is_default = true
+}
+```
+
+Credentials work as in the [Paradime Python SDK](https://github.com/paradime-io/paradime-python-sdk):
+
+| Setting | Environment variable | |
+|---|---|---|
+| `api_endpoint` | `PARADIME_API_ENDPOINT` | The API endpoint shown with your API credentials. |
+| `api_secret` | `PARADIME_API_SECRET` | A bearer token (`prdm_wsp_...` or `prdm_cmp_...`), or a legacy API secret. |
+| `api_key` | `PARADIME_API_KEY` | Only for a legacy key and secret pair. |
+| `workspace_uid` | `PARADIME_WORKSPACE_UID` | The workspace a company token (`prdm_cmp_...`) manages. Resources can override it. |
+
+## Developing
+
+Requires Go (see `go.mod`) and Terraform 1.5 or later.
+
+```sh
+make build      # build the provider
+make test       # run every test against an in-process fake of the Admin API
+make lint       # golangci-lint
+make generate   # format examples and regenerate docs/ — commit the result
+```
+
+`make test` runs the real Terraform binary against a fake Paradime API
+(`internal/provider/fake_api_test.go`), so it needs no credentials. It uses `terraform` from
+`TF_ACC_TERRAFORM_PATH` when set, and downloads it otherwise.
+
+`make testacc` runs the acceptance tests against a real workspace. They create and delete
+environments: point them at a test workspace.
+
+```sh
+export PARADIME_API_ENDPOINT=...
+export PARADIME_API_SECRET=prdm_wsp_...
+make testacc
+```
+
+To try a local build with Terraform, add a dev override to `~/.terraformrc`:
+
+```hcl
+provider_installation {
+  dev_overrides {
+    "paradime-io/paradime" = "/path/to/go/bin"
+  }
+  direct {}
+}
+```
+
+then `make install`, and run `terraform plan` in a configuration (skip `terraform init`).
+
+### Layout
+
+- `internal/client`: a Go client for the Admin GraphQL API. It mirrors the Python SDK's
+  `AdminTransport`: the same auth headers, typed error codes, retries on `RATE_LIMITED` and
+  redaction of the company token from the endpoint. The GraphQL documents are the SDK's.
+- `internal/provider`: the provider, resources and data sources
+  ([terraform-plugin-framework](https://developer.hashicorp.com/terraform/plugin/framework)).
+
+## Releasing
+
+Push a `vX.Y.Z` tag. The `Release` workflow builds the binaries with GoReleaser and signs
+the checksums with the GPG key in the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets. Once
+the repository is public and registered on the Terraform Registry with that key's public
+half, the Registry publishes each release.
