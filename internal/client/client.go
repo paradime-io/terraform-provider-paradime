@@ -151,6 +151,9 @@ type Request struct {
 	Variables map[string]any
 	// WorkspaceUID is sent in X-Paradime-Workspace in place of the client's.
 	WorkspaceUID string
+	// AccountWide sends no X-Paradime-Workspace: the operation acts on the account, such as
+	// createWorkspace.
+	AccountWide bool
 	// LinkedFields are fields that link another object. A MISSING_CAPABILITY or
 	// PLAN_UPGRADE_REQUIRED error on one, when it reads null and the object holding it was
 	// read, leaves it null in place of failing: the key can read the object but not the
@@ -206,7 +209,7 @@ func (c *Client) executeOnce(ctx context.Context, req Request, out any) error {
 	if err != nil {
 		return c.connectionError(err)
 	}
-	c.setHeaders(httpReq, req.WorkspaceUID)
+	c.setHeaders(httpReq, req.WorkspaceUID, req.AccountWide)
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
@@ -260,7 +263,7 @@ func (c *Client) executeOnce(ctx context.Context, req Request, out any) error {
 	return nil
 }
 
-func (c *Client) setHeaders(req *http.Request, workspaceUID string) {
+func (c *Client) setHeaders(req *http.Request, workspaceUID string, accountWide bool) {
 	req.Header.Set("Content-Type", "application/json")
 	if c.userAgent != "" {
 		req.Header.Set("User-Agent", c.userAgent)
@@ -274,7 +277,7 @@ func (c *Client) setHeaders(req *http.Request, workspaceUID string) {
 		req.Header.Set("X-API-KEY", c.apiKey)
 		req.Header.Set("X-API-SECRET", c.apiSecret)
 	}
-	if uid := c.Workspace(workspaceUID); uid != "" {
+	if uid := c.Workspace(workspaceUID); uid != "" && !accountWide {
 		req.Header.Set(WorkspaceHeader, uid)
 	}
 }

@@ -10,7 +10,9 @@ Admin API.
 
 | Type | Name | |
 |---|---|---|
+| Resource | `paradime_workspace` | Workspaces (company token) |
 | Resource | `paradime_environment` | Bolt (`SCHEDULER`) and DinoAI agent (`AGENT`) environments |
+| Resource | `paradime_warehouse_connection` | Warehouse connections: Bolt, agent, shared Code IDE and Radar cost |
 | Data source | `paradime_workspace` | The workspace and its settings |
 | Data source | `paradime_environment` | One environment, by slug |
 | Data source | `paradime_environments` | Every environment, optionally of one type |
@@ -38,8 +40,10 @@ resource "paradime_environment" "ci" {
 }
 ```
 
-The built-in `production` environment can't be created or deleted: import it to manage it
-(see [`examples/resources/paradime_environment`](examples/resources/paradime_environment)).
+Every workspace has a default Bolt and agent environment: import them to manage them (see
+[`examples/resources/paradime_environment`](examples/resources/paradime_environment)). In older
+workspaces the default Bolt environment is the built-in `production`; in newer ones its slug is
+generated, and is the `default_bolt_environment` of `paradime_workspace`.
 
 Credentials work as in the [Paradime Python SDK](https://github.com/paradime-io/paradime-python-sdk):
 
@@ -67,12 +71,15 @@ backend's rules (`business_logic/external_api/admin/` in `paradime-backend`): ch
 they change. It uses `terraform` from
 `TF_ACC_TERRAFORM_PATH` when set, and downloads it otherwise.
 
-`make testacc` runs the acceptance tests against a real workspace. They create and delete
-environments: point them at a test workspace.
+`make testacc` runs the acceptance tests against a real account. Each test creates its own
+workspace, `tf-acc-...`, and deletes it at the end. They need a company token with the Workspace
+admin, Environment admin and Warehouse connections admin capabilities, on the Enterprise plan.
+Warehouse connections use an in-memory DuckDB database, so no warehouse is needed.
 
 ```sh
 export PARADIME_API_ENDPOINT=...
-export PARADIME_API_SECRET=prdm_wsp_...
+export PARADIME_API_SECRET=prdm_cmp_...
+export PARADIME_WORKSPACE_UID=...   # a workspace of the token's, read but not changed
 make testacc
 ```
 

@@ -291,7 +291,8 @@ resource "paradime_environment" "staging" {
 				Check:  resource.TestCheckResourceAttr("paradime_environment.staging", "is_default", "true"),
 			},
 			{
-				// The default can't be deleted: Paradime's message says what to do.
+				// The default can't be deleted: it leaves the state, with a warning, and stays.
+				PreConfig: func() { shortDeferWait(t, 300*time.Millisecond) },
 				Config: api.providerConfig() + `
 resource "paradime_environment" "production" {
   slug = "production"
@@ -299,7 +300,28 @@ resource "paradime_environment" "production" {
   name = "Production"
 }
 `,
-				ExpectError: regexp.MustCompile(`make\s+another\s+one\s+the\s+default\s+first`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					func(s *terraform.State) error {
+						if _, ok := s.RootModule().Resources["paradime_environment.staging"]; ok {
+							t.Error("staging is still in the state")
+						}
+						var env *fakeEnvironment
+						api.do(func() { env = api.environments["staging"] })
+						if env == nil || !env.IsDefault {
+							t.Error("staging was deleted, or is no longer the default")
+						}
+						return nil
+					},
+				),
+			},
+			{
+				// Import it again.
+				Config: config(true) + `
+import {
+  to = paradime_environment.staging
+  id = "staging"
+}
+`,
 			},
 			{
 				// Moving the default to production first lets staging go.
@@ -505,6 +527,8 @@ data "paradime_environment" "missing" {
 
 func TestCompanyTokenWorkspaceOverride(t *testing.T) {
 	api := newFakeAPI(t)
+	api.addWorkspace("ws-provider")
+	api.addWorkspace("ws-other")
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,

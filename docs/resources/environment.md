@@ -4,22 +4,26 @@ page_title: "paradime_environment Resource - paradime"
 subcategory: ""
 description: |-
   A Bolt (SCHEDULER) or DinoAI agent (AGENT) environment in a Paradime workspace.
-  Every workspace has a built-in Bolt environment with the slug production. It can't be created or deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the Terraform state.
-  Paradime refuses to delete the default environment of each type, and a Bolt environment an agent environment defers to: make another environment the default, or point the agent elsewhere, first. To remove a Bolt environment and point its agents elsewhere in one apply, give the Bolt environment lifecycle { create_before_destroy = true }: Terraform then updates the agents before deleting it.
+  Every workspace has a default Bolt environment and a default agent environment. Import them to manage them: their slugs are the default_bolt_environment and default_agent_environment of paradime_workspace. In older workspaces, the default Bolt environment is the built-in production, which can't be created or deleted; in workspaces created since, the slugs are generated.
+  Paradime keeps a default environment of each type: destroying the default leaves it in Paradime, with a warning, and removes it from the Terraform state; it goes when its workspace is deleted. To delete it, set is_default = true on another environment of its type. Paradime refuses to delete a Bolt environment an agent environment defers to: point the agent elsewhere first. To remove a Bolt environment and point its agents elsewhere in one apply, give the Bolt environment lifecycle { create_before_destroy = true }: Terraform then updates the agents before deleting it.
 ---
 
 # paradime_environment (Resource)
 
 A Bolt (`SCHEDULER`) or DinoAI agent (`AGENT`) environment in a Paradime workspace.
 
-Every workspace has a built-in Bolt environment with the slug `production`. It can't be created or deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the Terraform state.
+Every workspace has a default Bolt environment and a default agent environment. Import them to manage them: their slugs are the `default_bolt_environment` and `default_agent_environment` of `paradime_workspace`. In older workspaces, the default Bolt environment is the built-in `production`, which can't be created or deleted; in workspaces created since, the slugs are generated.
 
-Paradime refuses to delete the default environment of each type, and a Bolt environment an agent environment defers to: make another environment the default, or point the agent elsewhere, first. To remove a Bolt environment and point its agents elsewhere in one apply, give the Bolt environment `lifecycle { create_before_destroy = true }`: Terraform then updates the agents before deleting it.
+Paradime keeps a default environment of each type: destroying the default leaves it in Paradime, with a warning, and removes it from the Terraform state; it goes when its workspace is deleted. To delete it, set `is_default = true` on another environment of its type. Paradime refuses to delete a Bolt environment an agent environment defers to: point the agent elsewhere first. To remove a Bolt environment and point its agents elsewhere in one apply, give the Bolt environment `lifecycle { create_before_destroy = true }`: Terraform then updates the agents before deleting it.
 
 ## Example Usage
 
 ```terraform
-# Every workspace has a built-in `production` Bolt environment: import it to manage it.
+data "paradime_workspace" "this" {}
+
+# Every workspace has a default Bolt environment: import it to manage it. In older
+# workspaces it is the built-in `production`; in newer ones its slug is generated, and is
+# the `default_bolt_environment` of paradime_workspace.
 import {
   to = paradime_environment.production
   id = "production"
@@ -45,12 +49,13 @@ resource "paradime_environment" "ci" {
   }
 }
 
-# A DinoAI agent environment that defers to the CI environment's latest run.
+# A DinoAI agent environment on another dbt version, deferring to the CI environment's
+# latest run.
 resource "paradime_environment" "review_agent" {
   slug                 = "review-agent"
   type                 = "AGENT"
   name                 = "Review agent"
-  dbt_version          = "1.10-latest"
+  dbt_version          = data.paradime_workspace.this.supported_dbt_versions[0]
   defer_to_environment = paradime_environment.ci.slug
 }
 ```

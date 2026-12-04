@@ -76,16 +76,27 @@ func TestNewRequiresKeyForLegacySecret(t *testing.T) {
 }
 
 func TestBearerAndWorkspaceHeaders(t *testing.T) {
-	srv, calls := serve(t, reply(200, `{"data":{"workspace":null}}`), reply(200, `{"data":{"workspace":null}}`))
+	srv, calls := serve(t, reply(200, `{"data":{"workspace":null}}`), reply(200, `{"data":{"workspace":null}}`), reply(200, `{"data":{"workspace":null}}`))
 	c, _ := newClient(t, Config{Endpoint: srv.URL, APISecret: "prdm_cmp_tok", WorkspaceUID: "ws-default", UserAgent: "ua/1"})
 
 	if _, err := c.GetWorkspace(context.Background(), ""); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := c.ListEnvironments(context.Background(), "ws-other", ""); err != nil {
+		t.Fatal(err)
+	}
+	// A workspace read by uid names it in the query, not the header: a deleted workspace is
+	// then NOT_FOUND rather than MISSING_CAPABILITY.
 	if _, err := c.GetWorkspace(context.Background(), "ws-other"); err != nil {
 		t.Fatal(err)
 	}
-	first, second := (*calls)[0], (*calls)[1]
+	first, second, third := (*calls)[0], (*calls)[1], (*calls)[2]
+	if got := third.header.Get(WorkspaceHeader); got != "" {
+		t.Errorf("workspace read by uid sent header %q", got)
+	}
+	if third.variables["workspaceUid"] != "ws-other" {
+		t.Errorf("workspace read by uid: variable = %v", third.variables["workspaceUid"])
+	}
 	if got := first.header.Get("Authorization"); got != "Bearer prdm_cmp_tok" {
 		t.Errorf("Authorization = %q", got)
 	}

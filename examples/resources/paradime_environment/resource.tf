@@ -1,4 +1,8 @@
-# Every workspace has a built-in `production` Bolt environment: import it to manage it.
+data "paradime_workspace" "this" {}
+
+# Every workspace has a default Bolt environment: import it to manage it. In older
+# workspaces it is the built-in `production`; in newer ones its slug is generated, and is
+# the `default_bolt_environment` of paradime_workspace.
 import {
   to = paradime_environment.production
   id = "production"
@@ -24,11 +28,12 @@ resource "paradime_environment" "ci" {
   }
 }
 
-# A DinoAI agent environment that defers to the CI environment's latest run.
+# A DinoAI agent environment on another dbt version, deferring to the CI environment's
+# latest run.
 resource "paradime_environment" "review_agent" {
   slug                 = "review-agent"
   type                 = "AGENT"
   name                 = "Review agent"
-  dbt_version          = "1.10-latest"
+  dbt_version          = data.paradime_workspace.this.supported_dbt_versions[0]
   defer_to_environment = paradime_environment.ci.slug
 }

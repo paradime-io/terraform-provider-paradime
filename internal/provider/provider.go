@@ -141,6 +141,8 @@ func (p *paradimeProvider) Configure(ctx context.Context, req provider.Configure
 func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		NewEnvironmentResource,
+		NewWorkspaceResource,
+		NewWarehouseConnectionResource,
 	}
 }
 

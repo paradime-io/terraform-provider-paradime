@@ -62,11 +62,14 @@ func (r *environmentResource) Metadata(_ context.Context, req resource.MetadataR
 func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A Bolt (`SCHEDULER`) or DinoAI agent (`AGENT`) environment in a Paradime workspace.\n\n" +
-			"Every workspace has a built-in Bolt environment with the slug `production`. It can't be created or " +
-			"deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the " +
-			"Terraform state.\n\n" +
-			"Paradime refuses to delete the default environment of each type, and a Bolt environment an agent " +
-			"environment defers to: make another environment the default, or point the agent elsewhere, first. " +
+			"Every workspace has a default Bolt environment and a default agent environment. Import them to manage " +
+			"them: their slugs are the `default_bolt_environment` and `default_agent_environment` of `paradime_workspace`. " +
+			"In older workspaces, the default Bolt environment is the built-in `production`, which can't be created or " +
+			"deleted; in workspaces created since, the slugs are generated.\n\n" +
+			"Paradime keeps a default environment of each type: destroying the default leaves it in Paradime, with a " +
+			"warning, and removes it from the Terraform state; it goes when its workspace is deleted. To delete it, " +
+			"set `is_default = true` on another environment of its type. " +
+			"Paradime refuses to delete a Bolt environment an agent environment defers to: point the agent elsewhere first. " +
 			"To remove a Bolt environment and point its agents elsewhere in one apply, give the Bolt environment " +
 			"`lifecycle { create_before_destroy = true }`: Terraform then updates the agents before deleting it.",
 		Attributes: map[string]schema.Attribute{
@@ -194,8 +197,9 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 	if plan.Slug.ValueString() == client.ProductionSlug {
 		detail := "The slug `production` is reserved."
 		if plan.Type.ValueString() == client.EnvironmentTypeScheduler {
-			detail = "Every workspace has a built-in Bolt environment with the slug `production`, so it can't be created. " +
-				"Import it to manage it: `terraform import <address> production`, or an `import` block."
+			detail = "The slug `production` is reserved: older workspaces have a built-in Bolt environment with it, which can't be created. " +
+				"Import it to manage it: `terraform import <address> production`, or an `import` block. In a newer workspace, " +
+				"import the default Bolt environment by its slug: `default_bolt_environment` of `paradime_workspace`."
 		}
 		resp.Diagnostics.AddAttributeError(path.Root("slug"), "Can't create the production environment", detail)
 		return
@@ -347,20 +351,25 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	ws := state.WorkspaceUID.ValueString()
 	err := r.client.DeleteEnvironment(ctx, ws, slug)
 
-	// Paradime refuses to delete a Bolt environment an agent environment defers to. When an
-	// agent names it by a plain string, not a reference, Terraform runs the agent's update
-	// at the same time as this delete: wait briefly for it to move. When the agent referenced
-	// this resource, Terraform runs the update only after this delete, unless this resource
-	// has create_before_destroy: no wait helps, and the error says so.
+	// Paradime refuses to delete the default environment of a type, and a Bolt environment
+	// an agent environment defers to. Another environment can take the default, or the
+	// agents move elsewhere, in the same apply: when they don't reference this resource,
+	// Terraform runs those changes at the same time as this delete, so wait briefly for them.
+	// When an agent referenced this resource, Terraform updates it only after this delete,
+	// unless this resource has create_before_destroy: no wait helps, and the error says so.
 	var deferring []string
+	isDefault := false
 	deadline := time.Now().Add(deferWaitTimeout)
-	for client.HasCode(err, client.CodeConflict) && state.Type.ValueString() == client.EnvironmentTypeScheduler {
-		var listErr error
-		deferring, listErr = r.agentsDeferringTo(ctx, ws, slug)
-		if listErr != nil || len(deferring) == 0 || time.Now().After(deadline) {
+	for client.HasCode(err, client.CodeConflict) {
+		env, getErr := r.client.GetEnvironment(ctx, ws, slug, state.Type.ValueString())
+		isDefault, deferring = getErr == nil && env != nil && boolValue(env.IsDefault), nil
+		if !isDefault && state.Type.ValueString() == client.EnvironmentTypeScheduler {
+			deferring, _ = r.agentsDeferringTo(ctx, ws, slug)
+		}
+		if (!isDefault && len(deferring) == 0) || time.Now().After(deadline) {
 			break
 		}
-		tflog.Debug(ctx, "Waiting for agent environments to stop deferring to the environment", map[string]any{"slug": slug, "agents": deferring})
+		tflog.Debug(ctx, "Waiting for the environment to stop being the default or a defer target", map[string]any{"slug": slug, "agents": deferring})
 		select {
 		case <-ctx.Done():
 			apiError(&resp.Diagnostics, "Could not delete the Paradime environment", ctx.Err())
@@ -368,6 +377,12 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 		case <-time.After(deferPollInterval):
 		}
 		err = r.client.DeleteEnvironment(ctx, ws, slug)
+	}
+	if isDefault && client.HasCode(err, client.CodeConflict) {
+		resp.Diagnostics.AddWarning("The default environment was not deleted",
+			fmt.Sprintf("Paradime keeps a default environment of each type, and %q is still the default after %s. It was removed from the Terraform state and stays in Paradime; "+
+				"it goes when its workspace is deleted. To delete it, set `is_default = true` on another environment of its type first.", slug, deferWaitTimeout))
+		return
 	}
 
 	if err != nil && !client.IsNotFound(err) {

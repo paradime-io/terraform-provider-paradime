@@ -10,8 +10,12 @@ import (
 // TestExamples applies the documented examples against the fake API, so the docs only
 // show configurations that work.
 func TestExamples(t *testing.T) {
+	t.Setenv("TF_VAR_snowflake_private_key", "-----BEGIN PRIVATE KEY-----")
+	t.Setenv("TF_VAR_bigquery_service_account_json", "{}")
 	for _, dir := range []string{
 		"../../examples/resources/paradime_environment/resource.tf",
+		"../../examples/resources/paradime_workspace/resource.tf",
+		"../../examples/resources/paradime_warehouse_connection/resource.tf",
 		"../../examples/data-sources/paradime_workspace/data-source.tf",
 		"../../examples/data-sources/paradime_environment/data-source.tf",
 		"../../examples/data-sources/paradime_environments/data-source.tf",

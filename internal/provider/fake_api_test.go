@@ -25,8 +25,13 @@ type fakeAPI struct {
 	mu     sync.Mutex
 	server *httptest.Server
 
+	// environments, deleted and connections are the maps of the workspace the request in
+	// progress targets; between requests, those of the provider's workspace, ws-1.
 	environments map[string]*fakeEnvironment
 	deleted      map[string]*fakeEnvironment
+	connections  map[string]*fakeConnection
+	workspaces   map[string]*fakeWorkspace
+	nextUID      int
 	schedules    map[string]bool
 	dbtVersions  map[string]bool
 
@@ -69,6 +74,12 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		requests:         map[string]int{},
 		workspaceHeaders: map[string][]string{},
 	}
+	f.workspaces = map[string]*fakeWorkspace{"ws-1": {
+		UID: "ws-1", Name: "Analytics", DbtVersion: "1.10-latest", PartialParsing: true,
+		DefaultBranch: ptr("main"), ScheduleBranch: ptr("main"),
+		environments: f.environments, deleted: f.deleted, connections: map[string]*fakeConnection{},
+	}}
+	f.use(f.workspaces["ws-1"])
 	f.server = httptest.NewServer(http.HandlerFunc(f.handle))
 	t.Cleanup(f.server.Close)
 	return f
@@ -124,13 +135,35 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 		ferr *fakeError
 		env  *fakeEnvironment
 	)
+	if data, ferr, handled := f.handleAccount(op, r.Header.Get(client.WorkspaceHeader), body.Variables); handled {
+		if ferr != nil {
+			writeError(w, ferr)
+			return
+		}
+		writeJSON(w, map[string]any{"data": data})
+		return
+	}
+	// The rest act on the workspace in X-Paradime-Workspace, the provider's when absent.
+	uid := r.Header.Get(client.WorkspaceHeader)
+	if uid == "" {
+		uid = "ws-1"
+	}
+	ws := f.workspaces[uid]
+	if ws == nil || ws.Deleted {
+		writeError(w, &fakeError{client.CodeMissingCapability, fmt.Sprintf("This Account API key is not allowed for workspace '%s'.", uid)})
+		return
+	}
+	f.use(ws)
+	defer f.use(f.workspaces["ws-1"])
+	if data, ferr, handled := f.handleConnections(op, body.Variables); handled {
+		if ferr != nil {
+			writeError(w, ferr)
+			return
+		}
+		writeJSON(w, map[string]any{"data": data})
+		return
+	}
 	switch op {
-	case "adminWorkspace":
-		data = map[string]any{"workspace": map[string]any{
-			"uid": "ws-1", "name": "Analytics", "createdAt": "2026-01-01T00:00:00Z", "dbtVersion": "1.10-latest",
-			"supportedDbtVersions": []string{"1.9-latest", "1.10-latest"}, "dbtPartialParsing": true,
-			"defaultBranch": "main", "scheduleDeploymentBranch": "main",
-		}}
 	case "adminEnvironments":
 		envType, _ := body.Variables["type"].(string)
 		data = map[string]any{"workspace": map[string]any{"environments": f.page(envType)}}
