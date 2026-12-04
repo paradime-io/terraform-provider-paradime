@@ -401,24 +401,6 @@ func (r *integrationResource) ImportState(ctx context.Context, req resource.Impo
 	}
 }
 
-// workspaceGone reports whether err says the workspace uid is gone, and what it held with
-// it. A request naming a deleted workspace in X-Paradime-Workspace is MISSING_CAPABILITY,
-// as for a workspace the key may not use: then the workspace is read by its uid, which is
-// NOT_FOUND once it is deleted.
-func workspaceGone(ctx context.Context, c *client.Client, uid string, err error) bool {
-	if client.IsNotFound(err) {
-		return true
-	}
-	if !client.HasCode(err, client.CodeMissingCapability) {
-		return false
-	}
-	if uid = c.Workspace(uid); uid == "" {
-		return false
-	}
-	_, wsErr := c.GetWorkspace(ctx, uid)
-	return client.IsNotFound(wsErr)
-}
-
 // secretHint is secret_hint in the backend: the last four characters of a value, masked.
 func secretHint(value string) string {
 	if len(value) > 8 {

@@ -55,3 +55,19 @@ func importSingleton(ctx context.Context, c *client.Client, req resource.ImportS
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("workspace_uid"), req.ID)...)
 	}
 }
+
+// workspaceGone reports whether err, from a request to the workspace uid (the client's
+// when empty), is because the workspace was deleted. A request naming a deleted workspace in
+// X-Paradime-Workspace is MISSING_CAPABILITY, as for a workspace the key may not use: then
+// the workspace is read by its uid, which is NOT_FOUND once it is deleted.
+func workspaceGone(ctx context.Context, c *client.Client, uid string, err error) bool {
+	if client.IsNotFound(err) {
+		return true
+	}
+	uid = c.Workspace(uid)
+	if !client.HasCode(err, client.CodeMissingCapability) || uid == "" {
+		return false
+	}
+	_, getErr := c.GetWorkspace(ctx, uid)
+	return client.IsNotFound(getErr)
+}

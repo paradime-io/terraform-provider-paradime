@@ -346,18 +346,3 @@ func roleOfPendingInvitation(email, role string) (diags diag.Diagnostics) {
 			"Keep account_type = %q until they join, then change it; or change the invitation in Paradime.", email, role))
 	return diags
 }
-
-// workspaceGone reports whether err, from a request to the workspace uid (the client's
-// when empty), is because the workspace was deleted: Paradime answers MISSING_CAPABILITY for
-// a deleted workspace in X-Paradime-Workspace.
-func workspaceGone(ctx context.Context, c *client.Client, uid string, err error) bool {
-	if client.IsNotFound(err) {
-		return true
-	}
-	uid = c.Workspace(uid)
-	if !client.HasCode(err, client.CodeMissingCapability) || uid == "" {
-		return false
-	}
-	_, getErr := c.GetWorkspace(ctx, uid)
-	return client.IsNotFound(getErr)
-}
