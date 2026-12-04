@@ -29,6 +29,11 @@ func TestExamples(t *testing.T) {
 		"../../examples/resources/paradime_bolt_trigger_url/resource.tf",
 		"../../examples/data-sources/paradime_bolt_schedules/data-source.tf",
 		"../../examples/data-sources/paradime_setup_status/data-source.tf",
+		"../../examples/resources/paradime_user/resource.tf",
+		"../../examples/resources/paradime_auto_join_domains/resource.tf",
+		"../../examples/resources/paradime_company_api_key/resource.tf",
+		"../../examples/resources/paradime_workspace_api_key/resource.tf",
+		"../../examples/data-sources/paradime_users/data-source.tf",
 	} {
 		t.Run(dir, func(t *testing.T) {
 			example, err := os.ReadFile(dir)

@@ -22,12 +22,17 @@ Admin API.
 | Resource | `paradime_bolt_trigger_url` | Trigger URLs that start a Bolt schedule, with their secrets |
 | Resource | `paradime_git_deploy_key` | The workspace's deploy key, and its rotation |
 | Resource | `paradime_git_repository` | The workspace's git repository: deploy key, GitHub App or GitLab |
+| Resource | `paradime_user` | Workspace users: invitations, roles, deactivation |
+| Resource | `paradime_auto_join_domains` | Email domains whose users join a workspace without an invitation |
+| Resource | `paradime_company_api_key` | Company API keys (company token) |
+| Resource | `paradime_workspace_api_key` | Workspace API keys |
 | Data source | `paradime_workspace` | The workspace and its settings |
 | Data source | `paradime_environment` | One environment, by slug |
 | Data source | `paradime_environments` | Every environment, optionally of one type |
 | Data source | `paradime_environment_variables` | The names of the workspace's or an environment's variables |
 | Data source | `paradime_bolt_schedules` | Bolt schedules created in the UI or through the API |
 | Data source | `paradime_setup_status` | The workspace's onboarding checklist |
+| Data source | `paradime_users` | A workspace's members, former members and invitees |
 
 See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.
 
