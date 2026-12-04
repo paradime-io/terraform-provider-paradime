@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   A Bolt (SCHEDULER) or DinoAI agent (AGENT) environment in a Paradime workspace.
   Every workspace has a built-in Bolt environment with the slug production. It can't be created or deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the Terraform state.
-  Paradime refuses to delete the default environment of each type, and a Bolt environment an agent environment defers to: make another environment the default, or point the agent elsewhere, first.
+  Paradime refuses to delete the default environment of each type, and a Bolt environment an agent environment defers to: make another environment the default, or point the agent elsewhere, first. To remove a Bolt environment and point its agents elsewhere in one apply, give the Bolt environment lifecycle { create_before_destroy = true }: Terraform then updates the agents before deleting it.
 ---
 
 # paradime_environment (Resource)
@@ -14,7 +14,7 @@ A Bolt (`SCHEDULER`) or DinoAI agent (`AGENT`) environment in a Paradime workspa
 
 Every workspace has a built-in Bolt environment with the slug `production`. It can't be created or deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the Terraform state.
 
-Paradime refuses to delete the default environment of each type, and a Bolt environment an agent environment defers to: make another environment the default, or point the agent elsewhere, first.
+Paradime refuses to delete the default environment of each type, and a Bolt environment an agent environment defers to: make another environment the default, or point the agent elsewhere, first. To remove a Bolt environment and point its agents elsewhere in one apply, give the Bolt environment `lifecycle { create_before_destroy = true }`: Terraform then updates the agents before deleting it.
 
 ## Example Usage
 
@@ -37,6 +37,12 @@ resource "paradime_environment" "ci" {
   slug = "ci"
   type = "SCHEDULER"
   name = "CI"
+
+  # An agent defers to it. If it is ever removed, Terraform then points the agent
+  # elsewhere before deleting it, which Paradime requires.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 # A DinoAI agent environment that defers to the CI environment's latest run.
@@ -44,7 +50,7 @@ resource "paradime_environment" "review_agent" {
   slug                 = "review-agent"
   type                 = "AGENT"
   name                 = "Review agent"
-  dbt_version          = "1.10"
+  dbt_version          = "1.10-latest"
   defer_to_environment = paradime_environment.ci.slug
 }
 ```

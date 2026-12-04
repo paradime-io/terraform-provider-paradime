@@ -65,12 +65,12 @@ resource "paradime_environment" "staging" {
 				Config: staging(`
   name        = "Staging"
   branch      = "develop"
-  dbt_version = "1.9"
+  dbt_version = "1.9-latest"
 `),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_environment.staging", "id", "staging"),
 					resource.TestCheckResourceAttr("paradime_environment.staging", "branch", "develop"),
-					resource.TestCheckResourceAttr("paradime_environment.staging", "dbt_version", "1.9"),
+					resource.TestCheckResourceAttr("paradime_environment.staging", "dbt_version", "1.9-latest"),
 					resource.TestCheckResourceAttr("paradime_environment.staging", "is_default", "false"),
 					resource.TestCheckResourceAttr("paradime_environment.staging", "created_at", "2026-12-04T10:00:00Z"),
 					resource.TestCheckNoResourceAttr("paradime_environment.staging", "defer_to_environment"),
@@ -186,6 +186,11 @@ resource "paradime_environment" "ci" {
   slug = "ci"
   type = "SCHEDULER"
   name = "CI"
+
+  # Agents defer to it: Terraform updates them before deleting it.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
@@ -201,6 +206,11 @@ resource "paradime_environment" "ci" {
   slug = "ci"
   type = "SCHEDULER"
   name = "CI"
+
+  # Agents defer to it: Terraform updates them before deleting it.
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 `,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -211,21 +221,15 @@ resource "paradime_environment" "ci" {
 				Check: resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_environment", "ci"),
 			},
 			{
-				// A target that doesn't exist is the API's NOT_FOUND.
-				Config: agent(`defer_to_schedule = "weekly"`) + `
-resource "paradime_environment" "ci" {
-  slug = "ci"
-  type = "SCHEDULER"
-  name = "CI"
-}
-`,
-				ExpectError: regexp.MustCompile(`no Bolt schedule with slug\s+"weekly"`),
-			},
-			{
-				// Point the agent elsewhere and remove its old target in one apply.
-				// Terraform runs both at once: the delete waits for the agent to move.
+				// Point the agent elsewhere and remove its old target in one apply: with
+				// create_before_destroy, Terraform updates the agent before deleting ci.
 				Config: agent(`defer_to_schedule = "nightly"`),
 				Check:  resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_schedule", "nightly"),
+			},
+			{
+				// A target that doesn't exist is the API's NOT_FOUND.
+				Config:      agent(`defer_to_schedule = "weekly"`),
+				ExpectError: regexp.MustCompile(`no Bolt schedule with slug\s+"weekly"`),
 			},
 		},
 	})
@@ -570,11 +574,84 @@ resource "paradime_environment" "ci" {
 					})
 				},
 				Config:      api.providerConfig(),
-				ExpectError: regexp.MustCompile(`(?s)waited 300ms for agent environments\s+"ui-agent"`),
+				ExpectError: regexp.MustCompile(`(?s)Agent environments\s+"ui-agent"\s+still\s+defer\s+to\s+it\s+after\s+300ms.*create_before_destroy`),
 			},
 			{
 				PreConfig: func() { api.do(func() { delete(api.environments, "ui-agent") }) },
 				Config:    api.providerConfig(),
+			},
+		},
+	})
+}
+
+// agentConfig is an agent environment "review" with deferTo as its defer setting.
+func (f *fakeAPI) agentConfig(deferTo string) string {
+	return f.providerConfig() + `
+resource "paradime_environment" "agent" {
+  slug = "review"
+  type = "AGENT"
+  name = "Review agent"
+  ` + deferTo + `
+}
+`
+}
+
+const ciConfig = `
+resource "paradime_environment" "ci" {
+  slug = "ci"
+  type = "SCHEDULER"
+  name = "CI"
+}
+`
+
+// shortDeferWait makes delete give up waiting for agents quickly, for one test.
+func shortDeferWait(t *testing.T, timeout time.Duration) {
+	oldTimeout, oldInterval := deferWaitTimeout, deferPollInterval
+	deferWaitTimeout, deferPollInterval = timeout, 50*time.Millisecond
+	t.Cleanup(func() { deferWaitTimeout, deferPollInterval = oldTimeout, oldInterval })
+}
+
+// TestRemovingADeferTargetWithoutCreateBeforeDestroy shows why the docs ask for
+// create_before_destroy: without it, Terraform deletes the Bolt environment before it
+// updates the agent that referenced it. Paradime refuses, and the error says what to do.
+func TestRemovingADeferTargetWithoutCreateBeforeDestroy(t *testing.T) {
+	shortDeferWait(t, 300*time.Millisecond)
+	api := newFakeAPI(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
+		Steps: []resource.TestStep{
+			{Config: api.agentConfig(`defer_to_environment = paradime_environment.ci.slug`) + ciConfig},
+			{
+				Config:      api.agentConfig(`defer_to_environment = "production"`),
+				ExpectError: regexp.MustCompile(`(?s)Agent environments\s+"review"\s+still\s+defer.*create_before_destroy`),
+			},
+			{
+				// The two-step way works: point the agent elsewhere, then remove ci.
+				Config: api.agentConfig(`defer_to_environment = "production"`) + ciConfig,
+			},
+			{Config: api.agentConfig(`defer_to_environment = "production"`)},
+		},
+	})
+}
+
+// TestRemovingADeferTargetNamedByString covers an agent that names the Bolt environment by
+// a plain string: Terraform doesn't order the two changes, so the delete waits for the
+// agent to move.
+func TestRemovingADeferTargetNamedByString(t *testing.T) {
+	shortDeferWait(t, 10*time.Second)
+	api := newFakeAPI(t)
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
+		Steps: []resource.TestStep{
+			{Config: api.providerConfig() + ciConfig},
+			{Config: api.agentConfig(`defer_to_environment = "ci"`) + ciConfig},
+			{
+				Config: api.agentConfig(`defer_to_environment = "production"`),
+				Check:  resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_environment", "production"),
 			},
 		},
 	})

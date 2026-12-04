@@ -66,7 +66,9 @@ func (r *environmentResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"deleted: import it to manage its name, branch and dbt version. Destroying it only removes it from the " +
 			"Terraform state.\n\n" +
 			"Paradime refuses to delete the default environment of each type, and a Bolt environment an agent " +
-			"environment defers to: make another environment the default, or point the agent elsewhere, first.",
+			"environment defers to: make another environment the default, or point the agent elsewhere, first. " +
+			"To remove a Bolt environment and point its agents elsewhere in one apply, give the Bolt environment " +
+			"`lifecycle { create_before_destroy = true }`: Terraform then updates the agents before deleting it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The environment's slug.",
@@ -345,9 +347,11 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	ws := state.WorkspaceUID.ValueString()
 	err := r.client.DeleteEnvironment(ctx, ws, slug)
 
-	// Paradime refuses to delete a Bolt environment an agent environment defers to. When the
-	// same apply points those agents elsewhere, Terraform runs their update at the same time
-	// as this delete: wait for them to move.
+	// Paradime refuses to delete a Bolt environment an agent environment defers to. When an
+	// agent names it by a plain string, not a reference, Terraform runs the agent's update
+	// at the same time as this delete: wait briefly for it to move. When the agent referenced
+	// this resource, Terraform runs the update only after this delete, unless this resource
+	// has create_before_destroy: no wait helps, and the error says so.
 	var deferring []string
 	deadline := time.Now().Add(deferWaitTimeout)
 	for client.HasCode(err, client.CodeConflict) && state.Type.ValueString() == client.EnvironmentTypeScheduler {
@@ -368,8 +372,9 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 
 	if err != nil && !client.IsNotFound(err) {
 		if len(deferring) > 0 {
-			err = fmt.Errorf("%w\n\nThe provider waited %s for agent environments %s to defer elsewhere. Point them at another "+
-				"environment or schedule, or remove them, before removing this environment", err, deferWaitTimeout, strings.Join(deferring, ", "))
+			err = fmt.Errorf("%w\n\nAgent environments %s still defer to it after %s. If this apply points them elsewhere, "+
+				"Terraform deletes this environment before it updates them: add `lifecycle { create_before_destroy = true }` "+
+				"to this environment so Terraform updates the agents first, or apply in two steps", err, strings.Join(deferring, ", "), deferWaitTimeout)
 		}
 		apiError(&resp.Diagnostics, "Could not delete the Paradime environment", err)
 	}
@@ -378,7 +383,7 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 // deferWaitTimeout is how long a delete waits for agent environments to stop deferring to
 // the environment; deferPollInterval is how often it checks.
 var (
-	deferWaitTimeout  = 2 * time.Minute
+	deferWaitTimeout  = 30 * time.Second
 	deferPollInterval = 2 * time.Second
 )
 

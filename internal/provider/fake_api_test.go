@@ -65,7 +65,7 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		},
 		deleted:          map[string]*fakeEnvironment{},
 		schedules:        map[string]bool{"nightly": true, "hourly": true},
-		dbtVersions:      map[string]bool{"1.9": true, "1.10": true},
+		dbtVersions:      map[string]bool{"1.9-latest": true, "1.10-latest": true},
 		requests:         map[string]int{},
 		workspaceHeaders: map[string][]string{},
 	}
@@ -127,8 +127,8 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 	switch op {
 	case "adminWorkspace":
 		data = map[string]any{"workspace": map[string]any{
-			"uid": "ws-1", "name": "Analytics", "createdAt": "2026-01-01T00:00:00Z", "dbtVersion": "1.10",
-			"supportedDbtVersions": []string{"1.9", "1.10"}, "dbtPartialParsing": true,
+			"uid": "ws-1", "name": "Analytics", "createdAt": "2026-01-01T00:00:00Z", "dbtVersion": "1.10-latest",
+			"supportedDbtVersions": []string{"1.9-latest", "1.10-latest"}, "dbtPartialParsing": true,
 			"defaultBranch": "main", "scheduleDeploymentBranch": "main",
 		}}
 	case "adminEnvironments":
