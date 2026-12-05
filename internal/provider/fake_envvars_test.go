@@ -10,20 +10,18 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's environment variables, alert notifications and external secret managers. Their
-// rules follow business_logic/external_api/admin/environment_variables.py, notifications.py
-// and external_secrets.py in the backend.
+// The fake's environment variables and alert notifications. Their rules follow
+// business_logic/external_api/admin/environment_variables.py and notifications.py in the
+// backend.
 
 func init() {
-	fakeWorkspaceHandlers = append(fakeWorkspaceHandlers, handleEnvironmentVariables, handleAlertNotifications, handleExternalSecrets)
+	fakeWorkspaceHandlers = append(fakeWorkspaceHandlers, handleEnvironmentVariables, handleAlertNotifications)
 }
 
 // fakeAccount is the account-wide state of these parts of the fake.
 type fakeAccount struct {
 	// slackDisconnected is whether Slack is not connected to the account.
 	slackDisconnected bool
-	// secretsDisabled turns external secret managers off for the account.
-	secretsDisabled bool
 	// busyWrites is how many variable writes to refuse as if another write held the scope.
 	busyWrites int
 }
@@ -282,150 +280,4 @@ func handleAlertNotifications(f *fakeAPI, ws *fakeWorkspace, op string, vars map
 		return map[string]any{"setAlertNotifications": map[string]any{"alertNotifications": targets.node()}}, nil, true
 	}
 	return nil, nil, false
-}
-
-// External secret managers
-
-type fakeSecretsProvider struct {
-	Name     string
-	Settings map[string]string
-	// Secret is the provider's secret, which the API never returns.
-	Secret          string
-	LastValidatedAt *string
-}
-
-var fakeSecretFields = map[string]string{"aws": "secretAccessKey", "azure": "clientSecret", "gcp": "serviceAccountJson"}
-
-// fakeEndpointFields are the fields that name the account the credentials belong to.
-var fakeEndpointFields = map[string][]string{"aws": {"accessKeyId"}, "azure": {"tenantId", "clientId"}}
-
-var fakeSecretReference = map[string]*regexp.Regexp{
-	"aws":   regexp.MustCompile(`^arn:aws(?:-[a-z-]+)?:secretsmanager:[a-z0-9-]+:\d{12}:secret:[\w/+=.@-]+(?:#[\w.-]+)?$`),
-	"azure": regexp.MustCompile(`^https://[a-z0-9-]+\.vault\.azure\.net/secrets/[\w-]+(?:/[a-f0-9]{32})?(?:#[\w.-]+)?$`),
-	"gcp":   regexp.MustCompile(`^projects/[a-zA-Z0-9_-]+/secrets/[a-zA-Z0-9_-]+(?:/versions/(latest|\d+))?(?:#[\w.-]+)?$`),
-}
-
-func referenceProvider(ref string) string {
-	for name, re := range fakeSecretReference {
-		if re.MatchString(ref) {
-			return name
-		}
-	}
-	return ""
-}
-
-func secretsProviders(ws *fakeWorkspace) map[string]*fakeSecretsProvider {
-	return extState(ws, "external_secrets", func() map[string]*fakeSecretsProvider { return map[string]*fakeSecretsProvider{} })
-}
-
-func (p *fakeSecretsProvider) node() map[string]any {
-	s := p.Settings
-	var settings map[string]any
-	switch p.Name {
-	case "aws":
-		settings = map[string]any{
-			"__typename": "AwsSecretsManagerSettings", "accessKeyIdHint": client.SecretHint(s["accessKeyId"]),
-			"roleArn": s["roleArn"], "region": s["region"], "hasSecretAccessKey": p.Secret != "",
-		}
-	case "azure":
-		settings = map[string]any{
-			"__typename": "AzureKeyVaultSettings", "tenantId": s["tenantId"], "clientId": s["clientId"],
-			"defaultVaultUrl": nullIfEmpty(s["defaultVaultUrl"]), "hasClientSecret": p.Secret != "",
-		}
-	default:
-		settings = map[string]any{
-			"__typename": "GcpSecretManagerSettings", "defaultProject": nullIfEmpty(s["defaultProject"]),
-			"hasServiceAccountJson": p.Secret != "",
-		}
-	}
-	return map[string]any{"name": strings.ToUpper(p.Name), "lastValidatedAt": p.LastValidatedAt, "settings": settings}
-}
-
-func nullIfEmpty(s string) any {
-	if s == "" {
-		return nil
-	}
-	return s
-}
-
-func handleExternalSecrets(f *fakeAPI, ws *fakeWorkspace, op string, vars map[string]any) (any, *fakeError, bool) {
-	input, _ := vars["input"].(map[string]any)
-	switch op {
-	case "adminExternalSecretsProviders", "adminSetExternalSecretsProvider", "adminDeleteExternalSecretsProvider":
-	default:
-		return nil, nil, false
-	}
-	if f.account().secretsDisabled {
-		return nil, &fakeError{client.CodePlanUpgradeRequired, "External secret managers are not enabled for this company. Contact Paradime."}, true
-	}
-	providers := secretsProviders(ws)
-	switch op {
-	case "adminExternalSecretsProviders":
-		edges := []any{}
-		for _, name := range []string{"aws", "azure", "gcp"} {
-			if p := providers[name]; p != nil {
-				edges = append(edges, map[string]any{"node": p.node()})
-			}
-		}
-		return map[string]any{"workspace": map[string]any{"externalSecretsProviders": map[string]any{
-			"edges": edges, "totalCount": len(edges), "pageInfo": map[string]any{"endCursor": nil, "hasNextPage": false},
-		}}}, nil, true
-	case "adminDeleteExternalSecretsProvider":
-		name, _ := input["name"].(string)
-		delete(providers, strings.ToLower(name))
-		return map[string]any{"deleteExternalSecretsProvider": map[string]any{"name": name}}, nil, true
-	}
-	provider, _ := input["provider"].(map[string]any)
-	if len(provider) != 1 {
-		return nil, &fakeError{client.CodeValidationFailed, "Set exactly one provider."}, true
-	}
-	var name string
-	var raw map[string]any
-	for k, v := range provider {
-		name, raw = k, v.(map[string]any)
-	}
-	settings := map[string]string{}
-	for k, v := range raw {
-		settings[k] = fmt.Sprint(v)
-	}
-	secretField := fakeSecretFields[name]
-	secret, given := settings[secretField]
-	delete(settings, secretField)
-	if ref, ok := input["testReference"].(string); ok {
-		if p := referenceProvider(ref); p == "" {
-			return nil, &fakeError{client.CodeValidationFailed, "`testReference` is not an AWS, Azure or GCP secret reference."}, true
-		} else if p != name {
-			return nil, &fakeError{client.CodeValidationFailed, fmt.Sprintf("`testReference` is a %s reference; the provider set is %s.", p, name)}, true
-		}
-	}
-	stored := providers[name]
-	switch {
-	case given && secret == "":
-		return nil, &fakeError{client.CodeValidationFailed, "This secret can't be empty."}, true
-	case given && referenceProvider(secret) != "":
-		return nil, &fakeError{client.CodeValidationFailed, "A secret manager reads its own credentials as values; external-secret references are not resolved for it."}, true
-	case !given && (stored == nil || stored.Secret == ""):
-		return nil, &fakeError{client.CodeValidationFailed, "This secret is required: none is saved."}, true
-	case !given:
-		for _, field := range fakeEndpointFields[name] {
-			if settings[field] != stored.Settings[field] {
-				return nil, &fakeError{client.CodeValidationFailed, "Send this secret again: the credentials belong to another account than the saved ones."}, true
-			}
-		}
-		secret = stored.Secret
-	}
-	ref, tested := input["testReference"].(string)
-	if !tested && stored != nil && stored.Secret == secret && fmt.Sprint(stored.Settings) == fmt.Sprint(settings) {
-		// The same credentials, untested: not saved again, and lastValidatedAt is kept.
-		return map[string]any{"setExternalSecretsProvider": map[string]any{"provider": stored.node()}}, nil, true
-	}
-	saved := &fakeSecretsProvider{Name: name, Settings: settings, Secret: secret}
-	if tested {
-		if strings.Contains(ref, "denied") || strings.Contains(secret, "wrong") {
-			return nil, &fakeError{client.CodeConnectionTestFailed, "The secret manager could not read `testReference`: access denied."}, true
-		}
-		saved.LastValidatedAt = ptr("2026-12-04T10:00:00Z")
-	}
-	providers[name] = saved
-	return map[string]any{"setExternalSecretsProvider": map[string]any{"provider": saved.node()}}, nil, true
 }

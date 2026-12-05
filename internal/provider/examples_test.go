@@ -26,7 +26,6 @@ func TestExamples(t *testing.T) {
 		"../../examples/data-sources/paradime_environments/data-source.tf",
 		"../../examples/resources/paradime_environment_variable/resource.tf",
 		"../../examples/resources/paradime_alert_notifications/resource.tf",
-		"../../examples/resources/paradime_external_secrets_provider/resource.tf",
 		"../../examples/data-sources/paradime_environment_variables/data-source.tf",
 		"../../examples/resources/paradime_bolt_schedule/resource.tf",
 		"../../examples/resources/paradime_bolt_trigger_url/resource.tf",

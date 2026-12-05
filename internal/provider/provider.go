@@ -150,7 +150,6 @@ func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resour
 		NewWarehouseConnectionResource,
 		NewEnvironmentVariableResource,
 		NewAlertNotificationsResource,
-		NewExternalSecretsProviderResource,
 		NewIntegrationResource,
 		NewConsumptionBudgetResource,
 		NewBoltScheduleResource,

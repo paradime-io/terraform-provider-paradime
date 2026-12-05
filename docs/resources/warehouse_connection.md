@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   A data warehouse connection of a Paradime workspace: for a Bolt or agent environment, the shared part of the Code IDE connection, or Radar's cost connection. Set exactly one warehouse attribute.
   Paradime tests a connection before it saves it, on create and on every change: a refused connection fails the apply with CONNECTION_TEST_FAILED, and nothing is saved. A DEVELOPMENT_SHARED connection is saved without a test, and changing one rewrites every user's dbt profile.
-  Secrets are write-only in Paradime: Terraform keeps the values you set, in the state, and can't see a secret changed outside Terraform. Use external-secret references to keep them out of the state.
+  Secrets are write-only in Paradime: Terraform keeps the values you set, in the state, and can't see a secret changed outside Terraform.
   Paradime refuses to delete an environment's default connection while the environment has other connections. To remove the default and make another connection the default in one apply, set is_default = true on the other one: the delete waits for it. If the other one references the old default, Terraform deletes the old default first: give the old default lifecycle { create_before_destroy = true }.
 ---
 
@@ -15,7 +15,7 @@ A data warehouse connection of a Paradime workspace: for a Bolt or agent environ
 
 Paradime tests a connection before it saves it, on create and on every change: a refused connection fails the apply with `CONNECTION_TEST_FAILED`, and nothing is saved. A `DEVELOPMENT_SHARED` connection is saved without a test, and changing one rewrites every user's dbt profile.
 
-Secrets are write-only in Paradime: Terraform keeps the values you set, in the state, and can't see a secret changed outside Terraform. Use external-secret references to keep them out of the state.
+Secrets are write-only in Paradime: Terraform keeps the values you set, in the state, and can't see a secret changed outside Terraform.
 
 Paradime refuses to delete an environment's default connection while the environment has other connections. To remove the default and make another connection the default in one apply, set `is_default = true` on the other one: the delete waits for it. If the other one references the old default, Terraform deletes the old default first: give the old default `lifecycle { create_before_destroy = true }`.
 
@@ -33,14 +33,13 @@ resource "paradime_warehouse_connection" "production" {
   threads          = 8
 
   snowflake = {
-    account   = "xy12345.eu-west-1"
-    role      = "TRANSFORMER"
-    database  = "ANALYTICS"
-    warehouse = "TRANSFORMING"
-    schema    = "DBT_PROD"
-    username  = "PARADIME"
-    # An external-secret reference keeps the key out of the Terraform state.
-    private_key = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:paradime/snowflake-private-key"
+    account     = "xy12345.eu-west-1"
+    role        = "TRANSFORMER"
+    database    = "ANALYTICS"
+    warehouse   = "TRANSFORMING"
+    schema      = "DBT_PROD"
+    username    = "PARADIME"
+    private_key = var.snowflake_private_key
   }
 }
 
@@ -71,6 +70,11 @@ resource "paradime_warehouse_connection" "development" {
   snowflake = {
     account = "xy12345.eu-west-1"
   }
+}
+
+variable "snowflake_private_key" {
+  type      = string
+  sensitive = true
 }
 
 variable "bigquery_service_account_json" {
@@ -114,16 +118,16 @@ variable "bigquery_service_account_json" {
 Optional:
 
 - `client_id` (String) `DEVELOPMENT_SHARED` only: the OAuth client id, if any.
-- `client_secret` (String, Sensitive) `DEVELOPMENT_SHARED` only: the OAuth client secret, if any. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `client_secret` (String, Sensitive) `DEVELOPMENT_SHARED` only: the OAuth client secret, if any. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `connection_type` (String) How Paradime signs in: `SERVICE_ACCOUNT` or `OAUTH`.
 - `cost_gcs_bucket_name` (String) `COST` only: the Cloud Storage bucket the audit log sink writes to.
 - `cost_project_ids` (List of String) `COST` only: the projects whose cost Radar reads.
 - `dataset_name` (String) The dataset dbt builds in.
 - `execution_project` (String) The project queries are billed to, if not the key's.
 - `location` (String) The dataset location, such as `EU`.
-- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. May hold secrets or external-secret references. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `project_id` (String) `DEVELOPMENT_SHARED` only: the project users connect to.
-- `service_account_json` (String, Sensitive) The service account key, as JSON. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `service_account_json` (String, Sensitive) The service account key, as JSON. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 
 
 <a id="nestedatt--databricks"></a>
@@ -134,9 +138,9 @@ Optional:
 - `catalog` (String) The Unity Catalog catalog.
 - `host` (String) The workspace host name.
 - `http_path` (String) The SQL warehouse or cluster HTTP path.
-- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. May hold secrets or external-secret references. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `schema` (String) The schema dbt builds in.
-- `token` (String, Sensitive) A personal access token. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `token` (String, Sensitive) A personal access token. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 
 
 <a id="nestedatt--duckdb"></a>
@@ -145,7 +149,7 @@ Optional:
 Optional:
 
 - `connection_type` (String) Where the database lives: `DUCKDB`, a database file, or `MOTHERDUCK`.
-- `profile` (String, Sensitive) The dbt profile, as YAML, such as `path` and `motherduck_token`. Required for a new connection. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `profile` (String, Sensitive) The dbt profile, as YAML, such as `path` and `motherduck_token`. Required for a new connection. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `schema` (String) The schema dbt builds in.
 
 
@@ -158,8 +162,8 @@ Optional:
 - `database` (String) The database dbt builds in.
 - `engine_name` (String) The engine dbt runs on.
 - `host_name` (String) The API host name.
-- `password` (String, Sensitive) The password or service account secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
-- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. May hold secrets or external-secret references. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `password` (String, Sensitive) The password or service account secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
+- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `schema` (String) The schema dbt builds in.
 - `username` (String) The service account id or user.
 
@@ -169,7 +173,7 @@ Optional:
 
 Optional:
 
-- `profile` (String, Sensitive) The dbt profile, as YAML. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `profile` (String, Sensitive) The dbt profile, as YAML. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `schema` (String) The schema dbt builds in.
 - `warehouse_type` (String) The warehouse it opens: `TRINO`, `SQL_SERVER`, `CLICKHOUSE` or `FABRIC`.
 
@@ -181,9 +185,9 @@ Optional:
 
 - `database` (String) The database dbt builds in.
 - `host_name` (String) The cluster host name.
-- `password` (String, Sensitive) The user's password. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `password` (String, Sensitive) The user's password. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `port` (String) The port, such as `5439`.
-- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. May hold secrets or external-secret references. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `schema` (String) The schema dbt builds in.
 - `username` (String) The user's name.
 
@@ -195,11 +199,11 @@ Optional:
 
 - `account` (String) The Snowflake account identifier.
 - `client_id` (String) The OAuth client id, if the account uses one.
-- `client_secret` (String, Sensitive) The OAuth client secret, if the account uses one. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `client_secret` (String, Sensitive) The OAuth client secret, if the account uses one. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `database` (String) The database dbt builds in.
-- `private_key` (String, Sensitive) The user's private key, when `use_key_pair_auth` is true. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
-- `private_key_passphrase` (String, Sensitive) The private key's passphrase, if it has one. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
-- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. May hold secrets or external-secret references. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`.
+- `private_key` (String, Sensitive) The user's private key, when `use_key_pair_auth` is true. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
+- `private_key_passphrase` (String, Sensitive) The private key's passphrase, if it has one. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
+- `profile` (String, Sensitive) Extra dbt profile keys, as YAML. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored.
 - `role` (String) The role dbt runs as.
 - `schema` (String) The schema dbt builds in.
 - `use_key_pair_auth` (Boolean) Whether the user signs in with a key pair (`private_key`). Must be true unless `use_sso` is true. Paradime's default: true, except for `DEVELOPMENT_SHARED`.

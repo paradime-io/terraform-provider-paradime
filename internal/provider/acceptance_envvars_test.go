@@ -3,7 +3,6 @@ package provider
 import (
 	"context"
 	"fmt"
-	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -253,46 +252,6 @@ resource "paradime_alert_notifications" "acc" {
 				// Destroying it resets Paradime's defaults.
 				Config: accWorkspace(ws),
 				Check:  expectEmail(false),
-			},
-		},
-	})
-}
-
-// TestAccExternalSecretsProvider checks Paradime refuses credentials it can't use. The test
-// account has external secret managers turned off, which Paradime refuses with
-// PLAN_UPGRADE_REQUIRED; where they are on, the fake credentials fail the test reference.
-func TestAccExternalSecretsProvider(t *testing.T) {
-	if os.Getenv("TF_ACC") == "" {
-		t.Skip("acceptance tests run with TF_ACC=1")
-	}
-	accPreCheck(t)
-	ws := accName("secrets")
-	want := `CONNECTION_TEST_FAILED`
-	// Read the provider's workspace, which this test doesn't change.
-	if _, err := accClient(t).ListExternalSecretsProviders(context.Background(), ""); client.HasCode(err, client.CodePlanUpgradeRequired) {
-		want = `PLAN_UPGRADE_REQUIRED`
-	} else if err != nil {
-		t.Fatal(err)
-	}
-	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { accPreCheck(t) },
-		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy:             checkWorkspacesDeleted(t),
-		Steps: []resource.TestStep{
-			{
-				Config: accWorkspace(ws) + `
-resource "paradime_external_secrets_provider" "acc" {
-  workspace_uid = paradime_workspace.acc.id
-  aws = {
-    access_key_id     = "AKIAIOSFODNN7EXAMPLE"
-    secret_access_key = "tf-acc-not-a-secret"
-    role_arn          = "arn:aws:iam::123456789012:role/tf-acc-no-such-role"
-    region            = "eu-west-1"
-  }
-  test_reference = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:tf-acc-no-such-secret"
-}
-`,
-				ExpectError: regexp.MustCompile(want),
 			},
 		},
 	})

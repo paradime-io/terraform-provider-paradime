@@ -64,16 +64,3 @@ func TestSetAlertNotificationsSendsEmptyLists(t *testing.T) {
 		}
 	}
 }
-
-func TestSecretHint(t *testing.T) {
-	for value, want := range map[string]string{
-		"AKIAEXAMPLE00001234": "****1234",
-		"123456789":           "****6789",
-		"12345678":            "****",
-		"":                    "****",
-	} {
-		if got := SecretHint(value); got != want {
-			t.Errorf("SecretHint(%q) = %q, want %q", value, got, want)
-		}
-	}
-}

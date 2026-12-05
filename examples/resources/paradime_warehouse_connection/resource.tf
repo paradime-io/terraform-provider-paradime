@@ -9,14 +9,13 @@ resource "paradime_warehouse_connection" "production" {
   threads          = 8
 
   snowflake = {
-    account   = "xy12345.eu-west-1"
-    role      = "TRANSFORMER"
-    database  = "ANALYTICS"
-    warehouse = "TRANSFORMING"
-    schema    = "DBT_PROD"
-    username  = "PARADIME"
-    # An external-secret reference keeps the key out of the Terraform state.
-    private_key = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:paradime/snowflake-private-key"
+    account     = "xy12345.eu-west-1"
+    role        = "TRANSFORMER"
+    database    = "ANALYTICS"
+    warehouse   = "TRANSFORMING"
+    schema      = "DBT_PROD"
+    username    = "PARADIME"
+    private_key = var.snowflake_private_key
   }
 }
 
@@ -47,6 +46,11 @@ resource "paradime_warehouse_connection" "development" {
   snowflake = {
     account = "xy12345.eu-west-1"
   }
+}
+
+variable "snowflake_private_key" {
+  type      = string
+  sensitive = true
 }
 
 variable "bigquery_service_account_json" {

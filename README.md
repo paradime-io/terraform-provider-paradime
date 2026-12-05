@@ -17,7 +17,6 @@ variables, alerts, integrations, budgets, Bolt schedules and Trigger URLs, and D
 | Resource | `paradime_consumption_budget` | Monthly DinoAI consumption budgets: company, workspace, user, agents |
 | Resource | `paradime_environment_variable` | One environment variable of the workspace or of an environment |
 | Resource | `paradime_alert_notifications` | Where the workspace's Bolt system alerts go: admins' email, Slack |
-| Resource | `paradime_external_secrets_provider` | An external secret manager: AWS, Azure or GCP |
 | Resource | `paradime_bolt_schedule` | Bolt schedules created in the UI or through the API (not those in `paradime_schedules.yml`) |
 | Resource | `paradime_bolt_trigger_url` | Trigger URLs that start a Bolt schedule, with their secrets |
 | Resource | `paradime_git_deploy_key` | The workspace's deploy key, and its rotation |
@@ -103,6 +102,14 @@ export PARADIME_API_SECRET=prdm_cmp_...
 export PARADIME_WORKSPACE_UID=...   # a workspace of the token's, read but not changed
 make testacc
 ```
+
+Some paths need a workspace that is already set up: a connected repository, connected
+integrations, members. `PARADIME_ACC_EXISTING_WORKSPACE=1` runs those tests against
+`PARADIME_WORKSPACE_UID` (`internal/provider/acceptance_existing_test.go`). They import its
+repository and integrations without changing them, and deploy its Bolt schedules.
+`PARADIME_ACC_MEMBER_EMAIL` adds a test that changes that member's role and back, and
+deactivates and reactivates them. `PARADIME_ACC_PLATFORM_BUDGET=1` adds one that creates and
+deletes the company's budget, which needs a token granted every workspace.
 
 To try a local build with Terraform, add a dev override to `~/.terraformrc`:
 

@@ -123,7 +123,7 @@ Required:
 
 Optional:
 
-- `client_secret` (String, Sensitive) The application client secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `client_secret` (String, Sensitive) The application client secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--datadog"></a>
@@ -135,8 +135,8 @@ Required:
 
 Optional:
 
-- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
-- `application_key` (String, Sensitive) The application key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
+- `application_key` (String, Sensitive) The application key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--datahub"></a>
@@ -149,7 +149,7 @@ Required:
 Optional:
 
 - `domain` (String) The DataHub domain assets are added to, as an id or a `urn:li:domain:` URN. Left out, none.
-- `pat_token` (String, Sensitive) The personal access token. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `pat_token` (String, Sensitive) The personal access token. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--fivetran"></a>
@@ -161,7 +161,7 @@ Required:
 
 Optional:
 
-- `api_secret` (String, Sensitive) The API secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_secret` (String, Sensitive) The API secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--hightouch"></a>
@@ -169,7 +169,7 @@ Optional:
 
 Optional:
 
-- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--incident_io"></a>
@@ -177,7 +177,7 @@ Optional:
 
 Optional:
 
-- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--lightdash"></a>
@@ -189,7 +189,7 @@ Required:
 
 Optional:
 
-- `api_token` (String, Sensitive) The personal access token. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_token` (String, Sensitive) The personal access token. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--looker"></a>
@@ -202,7 +202,7 @@ Required:
 
 Optional:
 
-- `client_secret` (String, Sensitive) The API client secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `client_secret` (String, Sensitive) The API client secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--metabase"></a>
@@ -214,7 +214,7 @@ Required:
 
 Optional:
 
-- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--new_relic"></a>
@@ -226,7 +226,7 @@ Required:
 
 Optional:
 
-- `api_key` (String, Sensitive) The license key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_key` (String, Sensitive) The license key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--omni"></a>
@@ -238,7 +238,7 @@ Required:
 
 Optional:
 
-- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--pagerduty"></a>
@@ -250,7 +250,7 @@ Required:
 
 Optional:
 
-- `api_key` (String, Sensitive) The REST API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_key` (String, Sensitive) The REST API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--power_bi"></a>
@@ -264,7 +264,7 @@ Required:
 
 Optional:
 
-- `client_secret` (String, Sensitive) The service principal's client secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `client_secret` (String, Sensitive) The service principal's client secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--rootly"></a>
@@ -272,7 +272,7 @@ Optional:
 
 Optional:
 
-- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `api_key` (String, Sensitive) The API key. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--sigma"></a>
@@ -285,7 +285,7 @@ Required:
 
 Optional:
 
-- `client_secret` (String, Sensitive) The API client secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `client_secret` (String, Sensitive) The API client secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 
 <a id="nestedatt--tableau"></a>
@@ -298,7 +298,7 @@ Required:
 
 Optional:
 
-- `pat_secret` (String, Sensitive) The personal access token secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `pat_secret` (String, Sensitive) The personal access token secret. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 - `project_ids` (Set of String) The ids of the projects to import. Left out or empty, every project is imported. Paradime refuses an id that is not on the site.
 
 
@@ -312,7 +312,7 @@ Required:
 
 Optional:
 
-- `password` (String, Sensitive) The ThoughtSpot password. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references.
+- `password` (String, Sensitive) The ThoughtSpot password. Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value.
 
 ## Import
 

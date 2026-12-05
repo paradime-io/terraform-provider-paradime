@@ -49,7 +49,7 @@ type integrationSpec struct {
 	fields          []integrationField
 }
 
-const integrationSecretNote = " Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value and external-secret references."
+const integrationSecretNote = " Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none saved. Left out, Paradime keeps the saved one, unless an endpoint setting changes. Paradime refuses an empty value."
 
 func integrationEndpoint(name, gql, description string, normalize func(string) string) integrationField {
 	return integrationField{name: name, gql: gql, required: true, endpoint: true, normalize: normalize,

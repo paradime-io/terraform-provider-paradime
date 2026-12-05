@@ -65,9 +65,7 @@ func (r *environmentVariableResource) Schema(_ context.Context, _ resource.Schem
 			"environment's variables redeploys the workspace's Bolt schedules; changing the workspace's also rewrites " +
 			"its editors' settings.\n\n" +
 			"Values are write-only in Paradime: Terraform keeps the value you set, in the state, and can't see a value " +
-			"changed outside Terraform. It sees a variable deleted outside Terraform, and creates it again. A value can " +
-			"be an external-secret reference, such as an AWS Secrets Manager ARN: Paradime resolves it when Bolt runs " +
-			"(see `paradime_external_secrets_provider`).\n\n" +
+			"changed outside Terraform. It sees a variable deleted outside Terraform, and creates it again.\n\n" +
 			"Terraform refuses to create a variable that already exists in Paradime: import it to manage it.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{

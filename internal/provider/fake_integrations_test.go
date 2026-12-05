@@ -135,8 +135,6 @@ func fakeCheckIntegration(ws *fakeWorkspace, config map[string]any) (*integratio
 				complete.Secrets[f.gql] = saved.Secrets[f.gql]
 			case s == "":
 				return nil, nil, invalid(f.gql, "This secret can't be empty.")
-			case strings.HasPrefix(s, "arn:aws:secretsmanager:"):
-				return nil, nil, invalid(f.gql, "This integration reads its credentials as values; external-secret references are not resolved for it.")
 			default:
 				complete.Secrets[f.gql] = s
 			}

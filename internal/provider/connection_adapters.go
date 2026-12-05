@@ -53,9 +53,9 @@ func secret(name, gql, has, description string) adapterField {
 	return adapterField{name: name, gql: gql, kind: kindString, secret: true, has: has, description: description}
 }
 
-const secretNote = " Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored. Takes a value, or an external-secret reference, which keeps the value out of the Terraform state: an AWS Secrets Manager ARN, an Azure Key Vault secret URL or a GCP Secret Manager path (`projects/<project>/secrets/<name>`), with an optional `#<json_key>`."
+const secretNote = " Write-only in Paradime: Terraform keeps the value you set, and shows a change only when Paradime reports none stored."
 
-var profileField = secret("profile", "profile", "hasProfile", "Extra dbt profile keys, as YAML. May hold secrets or external-secret references."+secretNote)
+var profileField = secret("profile", "profile", "hasProfile", "Extra dbt profile keys, as YAML."+secretNote)
 
 var schemaField = str("schema", "schema", "The schema dbt builds in.")
 

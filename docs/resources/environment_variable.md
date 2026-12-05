@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   One environment variable of a Paradime workspace, or of one of its Bolt or agent environments.
   A workspace's variables reach every environment, Bolt schedule, agent and editor of the workspace; an environment's variables override the workspace's of the same name. Changing a workspace's or a Bolt environment's variables redeploys the workspace's Bolt schedules; changing the workspace's also rewrites its editors' settings.
-  Values are write-only in Paradime: Terraform keeps the value you set, in the state, and can't see a value changed outside Terraform. It sees a variable deleted outside Terraform, and creates it again. A value can be an external-secret reference, such as an AWS Secrets Manager ARN: Paradime resolves it when Bolt runs (see paradime_external_secrets_provider).
+  Values are write-only in Paradime: Terraform keeps the value you set, in the state, and can't see a value changed outside Terraform. It sees a variable deleted outside Terraform, and creates it again.
   Terraform refuses to create a variable that already exists in Paradime: import it to manage it.
 ---
 
@@ -15,7 +15,7 @@ One environment variable of a Paradime workspace, or of one of its Bolt or agent
 
 A workspace's variables reach every environment, Bolt schedule, agent and editor of the workspace; an environment's variables override the workspace's of the same name. Changing a workspace's or a Bolt environment's variables redeploys the workspace's Bolt schedules; changing the workspace's also rewrites its editors' settings.
 
-Values are write-only in Paradime: Terraform keeps the value you set, in the state, and can't see a value changed outside Terraform. It sees a variable deleted outside Terraform, and creates it again. A value can be an external-secret reference, such as an AWS Secrets Manager ARN: Paradime resolves it when Bolt runs (see `paradime_external_secrets_provider`).
+Values are write-only in Paradime: Terraform keeps the value you set, in the state, and can't see a value changed outside Terraform. It sees a variable deleted outside Terraform, and creates it again.
 
 Terraform refuses to create a variable that already exists in Paradime: import it to manage it.
 
@@ -33,14 +33,6 @@ resource "paradime_environment_variable" "production_role" {
   environment_slug = "production"
   name             = "SNOWFLAKE_ROLE"
   value            = "TRANSFORMER_PROD"
-}
-
-# A secret, as an external-secret reference: Paradime reads it from AWS Secrets Manager
-# when Bolt runs, so the value stays out of the Terraform state.
-resource "paradime_environment_variable" "dbt_cloud_token" {
-  environment_slug = "production"
-  name             = "DBT_CLOUD_TOKEN"
-  value            = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:paradime/dbt-cloud#token"
 }
 ```
 

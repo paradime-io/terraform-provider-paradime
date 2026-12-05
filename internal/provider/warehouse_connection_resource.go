@@ -203,7 +203,7 @@ func (r *warehouseConnectionResource) Schema(_ context.Context, _ resource.Schem
 			"the apply with `CONNECTION_TEST_FAILED`, and nothing is saved. A `DEVELOPMENT_SHARED` connection is saved " +
 			"without a test, and changing one rewrites every user's dbt profile.\n\n" +
 			"Secrets are write-only in Paradime: Terraform keeps the values you set, in the state, and can't see a secret " +
-			"changed outside Terraform. Use external-secret references to keep them out of the state.\n\n" +
+			"changed outside Terraform.\n\n" +
 			"Paradime refuses to delete an environment's default connection while the environment has other connections. " +
 			"To remove the default and make another connection the default in one apply, set `is_default = true` on the " +
 			"other one: the delete waits for it. If the other one references the old default, Terraform deletes the old " +

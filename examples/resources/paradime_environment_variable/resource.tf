@@ -11,10 +11,3 @@ resource "paradime_environment_variable" "production_role" {
   value            = "TRANSFORMER_PROD"
 }
 
-# A secret, as an external-secret reference: Paradime reads it from AWS Secrets Manager
-# when Bolt runs, so the value stays out of the Terraform state.
-resource "paradime_environment_variable" "dbt_cloud_token" {
-  environment_slug = "production"
-  name             = "DBT_CLOUD_TOKEN"
-  value            = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:paradime/dbt-cloud#token"
-}
