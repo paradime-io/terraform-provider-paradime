@@ -8,20 +8,11 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's schedule deploys, after deploy_bolt_schedules in business_logic/external_api/
-// admin/bolt.py and _get_full_schedule_config in core/schedule/deploy_schedules.py in the
-// backend. A deploy reads the YAML schedules from the deployment branch, and deploys them
-// with the schedules created in the UI or through the API. With no repository connected
-// there is no YAML to read, and only those deploy.
-
 type fakeDeploys struct {
-	jobs map[string]*fakeDeployJob
-	// yamlError fails a deploy with VALIDATION_FAILED; scheduleErrors leaves schedules out
-	// of a deploy that succeeds, with why.
+	jobs           map[string]*fakeDeployJob
 	yamlError      string
 	scheduleErrors map[string]string
-	// deployHangs keeps deploy jobs running.
-	deployHangs bool
+	deployHangs    bool
 }
 
 type fakeDeployJob struct {
@@ -30,7 +21,7 @@ type fakeDeployJob struct {
 }
 
 func init() {
-	// Before the other handlers: this one answers adminJob for deploy jobs.
+	// First, so it answers adminJob for deploy jobs.
 	fakeWorkspaceHandlers = append([]func(*fakeAPI, *fakeWorkspace, string, map[string]any) (any, *fakeError, bool){(*fakeAPI).handleBoltDeploys}, fakeWorkspaceHandlers...)
 }
 
@@ -69,7 +60,6 @@ func (f *fakeAPI) handleBoltDeploys(ws *fakeWorkspace, op string, variables map[
 	return nil, nil, false
 }
 
-// seededBolt is ws's Bolt state, with ws-1's YAML schedules, as handleBolt seeds them.
 func (f *fakeAPI) seededBolt(ws *fakeWorkspace) *fakeBolt {
 	b := boltOf(ws)
 	if !b.seeded && ws == f.workspaces["ws-1"] {

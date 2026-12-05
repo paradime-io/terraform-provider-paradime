@@ -25,7 +25,6 @@ var (
 	_ resource.ResourceWithModifyPlan  = (*boltTriggerURLResource)(nil)
 )
 
-// NewBoltTriggerURLResource builds the paradime_bolt_trigger_url resource.
 func NewBoltTriggerURLResource() resource.Resource {
 	return &boltTriggerURLResource{}
 }
@@ -132,7 +131,6 @@ func (r *boltTriggerURLResource) Configure(_ context.Context, req resource.Confi
 	r.client = clientFrom(req.ProviderData, &resp.Diagnostics)
 }
 
-// ModifyPlan marks the secret unknown when rotate_when_changed changes on an existing URL.
 func (r *boltTriggerURLResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return
@@ -164,7 +162,7 @@ func (r *boltTriggerURLResource) Create(ctx context.Context, req resource.Create
 		apiError(&resp.Diagnostics, "Could not create the Trigger URL", err)
 		return
 	}
-	// Save it with its secret right away: Paradime never shows the secret again.
+	// Paradime never shows the secret again: save it now.
 	plan.Secret = types.StringValue(secret)
 	plan.fromAPI(url)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -184,7 +182,6 @@ func (r *boltTriggerURLResource) Create(ctx context.Context, req resource.Create
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// conflictHint explains a CONFLICT from creating a Trigger URL: the name is taken.
 func (r *boltTriggerURLResource) conflictHint(ctx context.Context, ws, slug, name string, err error) error {
 	urls, listErr := r.client.ListTriggerURLs(ctx, ws, slug)
 	if listErr != nil {
@@ -212,7 +209,7 @@ func (r *boltTriggerURLResource) Read(ctx context.Context, req resource.ReadRequ
 		return
 	}
 	if url == nil {
-		// Right after an import, the name is not set yet.
+		// Name is null only right after an import.
 		if state.Name.IsNull() {
 			resp.Diagnostics.AddError("Trigger URL not found",
 				fmt.Sprintf("The schedule %q has no Trigger URL with the public id %q.", slug, publicID))
@@ -234,7 +231,6 @@ func (r *boltTriggerURLResource) Update(ctx context.Context, req resource.Update
 	}
 	ws, publicID := plan.WorkspaceUID.ValueString(), state.ID.ValueString()
 
-	// Only paused and rotate_when_changed change in place.
 	var latest *client.TriggerURL
 	var err error
 	if !plan.Paused.Equal(state.Paused) {
@@ -285,8 +281,6 @@ func (r *boltTriggerURLResource) Delete(ctx context.Context, req resource.Delete
 	}
 }
 
-// ImportState takes `<schedule_slug>/<public_id>`, or `<workspace_uid>/<schedule_slug>/<public_id>`
-// for a company token managing another workspace than the provider's.
 func (r *boltTriggerURLResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.Split(req.ID, "/")
 	var workspaceUID string
@@ -305,8 +299,7 @@ func (r *boltTriggerURLResource) ImportState(ctx context.Context, req resource.I
 	}
 }
 
-// fromAPI copies what the API returned into m. The API never returns the secret, and
-// returns the schedule only from some calls: both keep m's values.
+// fromAPI keeps m's secret and schedule: the API never returns the secret, and the schedule only sometimes.
 func (m *boltTriggerURLResourceModel) fromAPI(url *client.TriggerURL) {
 	m.ID = types.StringValue(url.PublicID)
 	m.Name = types.StringValue(url.Name)

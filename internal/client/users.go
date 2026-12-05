@@ -22,15 +22,12 @@ const (
 // AccountTypeSandboxUser is the role an API key can never give.
 const AccountTypeSandboxUser = "SANDBOX_USER"
 
-// AccountTypes are the roles a workspace user can have (UserAccountType). Companies without
-// role-based access control can give only ADMIN, DEVELOPER and BUSINESS; no API key can give
-// SANDBOX_USER.
+// AccountTypes are the roles a workspace user can have (UserAccountType).
 var AccountTypes = []string{
 	"ADMIN", "DEVELOPER", "BUSINESS", "BILLING_ADMIN", "SECURITY_ADMIN",
 	"WORKSPACE_SETTINGS_ADMIN", "WORKSPACE_ADMIN", "ANALYST", AccountTypeSandboxUser,
 }
 
-// userFields selects what USER_FIELDS selects in the SDK.
 const userFields = `
 	email
 	uid
@@ -57,14 +54,12 @@ type User struct {
 	LastLoginAt  *string `json:"lastLoginAt"`
 }
 
-// HoldsEmail reports whether u holds the email as Paradime counts it when inviting: an
-// expired invitation holds nothing.
+// HoldsEmail reports whether u holds its email for invitations; an expired invitation doesn't.
 func (u *User) HoldsEmail() bool {
 	return u.Status != UserStatusInvited || u.InviteStatus == nil || *u.InviteStatus != InviteStatusExpired
 }
 
-// ListUsers reads a workspace's members, former members and invitees, ordered by email,
-// then status. statuses filters by status when not empty.
+// ListUsers reads a workspace's members, former members and invitees, of statuses when not empty.
 func (c *Client) ListUsers(ctx context.Context, workspaceUID string, statuses []string) ([]User, error) {
 	query := `
 		query adminUsers($status: [UserStatus!], $first: Int, $after: String) {
@@ -92,8 +87,7 @@ func (c *Client) ListUsers(ctx context.Context, workspaceUID string, statuses []
 }
 
 // FindUser finds the user with email, ignoring case: the active member, else the invitee
-// (a pending invitation before an expired one), else the former member. Nil when there is
-// none.
+// (pending before expired), else the former member. Nil when there is none.
 func (c *Client) FindUser(ctx context.Context, workspaceUID, email string) (*User, error) {
 	users, err := c.ListUsers(ctx, workspaceUID, nil)
 	if err != nil {
@@ -126,7 +120,6 @@ func userRank(u *User) int {
 }
 
 // CreateUser invites a person by email with a role, and sends them the invitation email.
-// An email that belongs to a user or to a pending invitation is a CONFLICT.
 func (c *Client) CreateUser(ctx context.Context, workspaceUID, email, accountType string) (*User, error) {
 	return c.mutateUser(ctx, workspaceUID, "createUser", map[string]any{"email": email, "accountType": accountType})
 }
@@ -136,13 +129,12 @@ func (c *Client) UpdateUser(ctx context.Context, workspaceUID, uid, accountType 
 	return c.mutateUser(ctx, workspaceUID, "updateUser", map[string]any{"uid": uid, "accountType": accountType})
 }
 
-// DeactivateUser deactivates a member. Deactivating a former member is not an error.
+// DeactivateUser deactivates a member; deactivating a former member is not an error.
 func (c *Client) DeactivateUser(ctx context.Context, workspaceUID, uid string) (*User, error) {
 	return c.mutateUser(ctx, workspaceUID, "deactivateUser", map[string]any{"uid": uid})
 }
 
-// ReactivateUser brings a former member back with the role they had. Reactivating an
-// active member is not an error.
+// ReactivateUser brings a former member back with the role they had.
 func (c *Client) ReactivateUser(ctx context.Context, workspaceUID, uid string) (*User, error) {
 	return c.mutateUser(ctx, workspaceUID, "reactivateUser", map[string]any{"uid": uid})
 }
@@ -173,9 +165,8 @@ type AutoJoinDomains struct {
 	Domains      []string `json:"autoJoinDomains"`
 }
 
-// GetAutoJoinDomains reads the email domains whose users join a workspace on sign-in
-// without an invitation, lowercase and sorted. uid empty reads the key's workspace, or the
-// one a company token targets. A workspace that no longer exists is NOT_FOUND.
+// GetAutoJoinDomains reads the email domains whose users join a workspace on sign-in, sorted;
+// uid empty reads the key's own workspace.
 func (c *Client) GetAutoJoinDomains(ctx context.Context, uid string) (*AutoJoinDomains, error) {
 	uid = c.Workspace(uid)
 	var data struct {
@@ -190,7 +181,7 @@ func (c *Client) GetAutoJoinDomains(ctx context.Context, uid string) (*AutoJoinD
 				}
 			}`,
 		Variables: map[string]any{"workspaceUid": nullable(uid)},
-		// As GetWorkspace: a uid sent as an argument makes a deleted workspace NOT_FOUND.
+		// A uid sent as an argument makes a deleted workspace NOT_FOUND.
 		AccountWide: uid != "",
 	}, &data)
 	if err != nil {
@@ -206,7 +197,6 @@ func (c *Client) GetAutoJoinDomains(ctx context.Context, uid string) (*AutoJoinD
 }
 
 // SetAutoJoinDomains replaces a workspace's auto-join domains; none turns auto-join off.
-// Paradime trims and lowercases them.
 func (c *Client) SetAutoJoinDomains(ctx context.Context, workspaceUID string, domains []string) (*AutoJoinDomains, error) {
 	if domains == nil {
 		domains = []string{}

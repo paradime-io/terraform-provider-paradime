@@ -11,12 +11,10 @@ const EnvironmentTypeScheduler = "SCHEDULER"
 // EnvironmentTypeAgent is a DinoAI agent environment.
 const EnvironmentTypeAgent = "AGENT"
 
-// ProductionSlug is the slug of every workspace's built-in Bolt environment. It can't be
-// created or deleted through the API, only changed.
+// ProductionSlug is the slug of every workspace's built-in Bolt environment, which can't be created or deleted.
 const ProductionSlug = "production"
 
-// SlugPattern is the rule a slug given to the API must follow, with at most SlugMaxLength
-// characters (core/schedule/utils.py in the backend).
+// SlugPattern is the rule a slug given to the API must follow, with at most SlugMaxLength characters.
 const SlugPattern = `^[a-z0-9]+(?:-[a-z0-9]+)*$`
 
 // SlugMaxLength is the longest slug the API takes.
@@ -27,7 +25,6 @@ const linkFields = `
 	name
 `
 
-// environmentFields selects what ENVIRONMENT_FIELDS selects in the SDK.
 const environmentFields = `
 	slug
 	type
@@ -65,8 +62,7 @@ type Environment struct {
 	VariableNames          []string `json:"variableNames"`
 }
 
-// ListEnvironments reads a workspace's environments, ordered by slug. envType filters by
-// type when not empty.
+// ListEnvironments reads a workspace's environments, ordered by slug, of envType when not empty.
 func (c *Client) ListEnvironments(ctx context.Context, workspaceUID, envType string) ([]Environment, error) {
 	query := `
 		query adminEnvironments($workspaceUid: String, $type: EnvironmentType, $first: Int, $after: String) {
@@ -103,9 +99,7 @@ func (c *Client) ListEnvironments(ctx context.Context, workspaceUID, envType str
 }
 
 // GetEnvironment finds an environment by slug, of envType when not empty; nil when the
-// workspace has none. A slug is unique across types for environments created since types
-// were introduced, but older workspaces can hold a Bolt and an agent environment with the
-// same slug: give the type to tell them apart.
+// workspace has none. Older workspaces can hold a Bolt and an agent environment with one slug.
 func (c *Client) GetEnvironment(ctx context.Context, workspaceUID, slug, envType string) (*Environment, error) {
 	environments, err := c.ListEnvironments(ctx, workspaceUID, envType)
 	if err != nil {
@@ -124,8 +118,7 @@ func (c *Client) GetEnvironment(ctx context.Context, workspaceUID, slug, envType
 	return found, nil
 }
 
-// CreateEnvironmentInput creates an environment. With a Slug, sending the same input again
-// returns the same environment.
+// CreateEnvironmentInput creates an environment.
 type CreateEnvironmentInput struct {
 	Type       string  `json:"type"`
 	Name       string  `json:"name"`
@@ -139,8 +132,8 @@ func (c *Client) CreateEnvironment(ctx context.Context, workspaceUID string, inp
 	return c.mutateEnvironment(ctx, workspaceUID, "createEnvironment", input)
 }
 
-// UpdateEnvironmentInput changes an environment. A field left out of Set keeps its value;
-// a field set to nil sends null, which falls back to the workspace's branch or dbt version.
+// UpdateEnvironmentInput changes an environment. A field left out of Set keeps its value; a
+// nil one sends null, which falls back to the workspace's branch or dbt version.
 type UpdateEnvironmentInput struct {
 	Slug string
 	// Set holds the fields to send, by GraphQL name: "name", "branch", "dbtVersion".
@@ -160,7 +153,7 @@ func (c *Client) UpdateEnvironment(ctx context.Context, workspaceUID string, inp
 	return c.mutateEnvironment(ctx, workspaceUID, "updateEnvironment", body)
 }
 
-// DeleteEnvironment deletes an environment. Deleting it again is not an error.
+// DeleteEnvironment deletes an environment; deleting it again is not an error.
 func (c *Client) DeleteEnvironment(ctx context.Context, workspaceUID, slug string) error {
 	_, err := c.mutateEnvironment(ctx, workspaceUID, "deleteEnvironment", map[string]any{"slug": slug})
 	return err
@@ -171,8 +164,8 @@ func (c *Client) SetDefaultEnvironment(ctx context.Context, workspaceUID, slug s
 	return c.mutateEnvironment(ctx, workspaceUID, "setDefaultEnvironment", map[string]any{"slug": slug})
 }
 
-// SetAgentEnvironmentDeferTarget sets what an agent environment's runs defer to: a Bolt
-// environment or a Bolt schedule. Give neither to clear it.
+// SetAgentEnvironmentDeferTarget sets the Bolt environment or schedule an agent environment's
+// runs defer to; give neither to clear it.
 func (c *Client) SetAgentEnvironmentDeferTarget(ctx context.Context, workspaceUID, slug, environmentSlug, scheduleSlug string) (*Environment, error) {
 	if environmentSlug != "" && scheduleSlug != "" {
 		return nil, fmt.Errorf("give an environment slug or a schedule slug to defer to, not both")
@@ -224,7 +217,6 @@ func upperFirst(s string) string {
 	return string(s[0]-'a'+'A') + s[1:]
 }
 
-// nullable sends an empty string as null.
 func nullable(s string) any {
 	if s == "" {
 		return nil

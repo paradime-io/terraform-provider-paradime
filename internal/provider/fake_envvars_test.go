@@ -10,17 +10,11 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's environment variables and alert notifications. Their rules follow
-// business_logic/external_api/admin/environment_variables.py and notifications.py in the
-// backend.
-
 func init() {
 	fakeWorkspaceHandlers = append(fakeWorkspaceHandlers, handleEnvironmentVariables, handleAlertNotifications)
 }
 
-// fakeAccount is the account-wide state of these parts of the fake.
 type fakeAccount struct {
-	// slackDisconnected is whether Slack is not connected to the account.
 	slackDisconnected bool
 	// busyWrites is how many variable writes to refuse as if another write held the scope.
 	busyWrites int
@@ -28,23 +22,19 @@ type fakeAccount struct {
 
 var fakeAccounts sync.Map
 
-// account returns f's account-wide state. Call it with f's lock held, or through f.do.
+// account returns f's account-wide state; call it with f's lock held.
 func (f *fakeAPI) account() *fakeAccount {
 	v, _ := fakeAccounts.LoadOrStore(f, &fakeAccount{})
 	return v.(*fakeAccount)
 }
 
-// Environment variables
-
 var fakeVariableName = regexp.MustCompile(client.VariableNamePattern)
 
-// variables returns ws's variables by scope: "" for the workspace's, else an environment's
-// slug.
+// variables returns ws's variables by scope: "" for the workspace's, else an environment slug.
 func variables(ws *fakeWorkspace) map[string]map[string]string {
 	return extState(ws, "environment_variables", func() map[string]map[string]string { return map[string]map[string]string{} })
 }
 
-// variableScope resolves the scope a request names, as the backend's _environment.
 func (f *fakeAPI) variableScope(ws *fakeWorkspace, scope, slug string, slugGiven bool) (map[string]string, *fakeError) {
 	key := ""
 	switch scope {
@@ -208,10 +198,6 @@ func handleEnvironmentVariables(f *fakeAPI, ws *fakeWorkspace, op string, vars m
 	return nil, nil, false
 }
 
-// Alert notifications
-
-// fakeAlertTargets is where a workspace's Bolt system alerts go, as the backend's
-// NotificationTargets: Slack channel and user ids in one list.
 type fakeAlertTargets struct {
 	Slack           []string
 	Teams           []string

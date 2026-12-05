@@ -1,9 +1,4 @@
 // Package client is a Go client for the Paradime Admin GraphQL API.
-//
-// It mirrors the transport of the Paradime Python SDK (paradime/apis/admin/transport.py):
-// the same authentication headers, the same typed error codes, the same retries on
-// RATE_LIMITED, and the same redaction of the company token that can sit in the API
-// endpoint's path.
 package client
 
 import (
@@ -151,13 +146,10 @@ type Request struct {
 	Variables map[string]any
 	// WorkspaceUID is sent in X-Paradime-Workspace in place of the client's.
 	WorkspaceUID string
-	// AccountWide sends no X-Paradime-Workspace: the operation acts on the account, such as
-	// createWorkspace.
+	// AccountWide sends no X-Paradime-Workspace, for operations such as createWorkspace.
 	AccountWide bool
-	// LinkedFields are fields that link another object. A MISSING_CAPABILITY or
-	// PLAN_UPGRADE_REQUIRED error on one, when it reads null and the object holding it was
-	// read, leaves it null in place of failing: the key can read the object but not the
-	// one it links to.
+	// LinkedFields are fields linking another object; a MISSING_CAPABILITY or
+	// PLAN_UPGRADE_REQUIRED error on one that reads null leaves it null instead of failing.
 	LinkedFields []string
 }
 
@@ -268,8 +260,6 @@ func (c *Client) setHeaders(req *http.Request, workspaceUID string, accountWide 
 	if c.userAgent != "" {
 		req.Header.Set("User-Agent", c.userAgent)
 	}
-	// The API records this header with each request's usage, as it does the Python SDK's
-	// runtime; it is not checked.
 	req.Header.Set(RuntimeHeader, Runtime)
 	if IsBearerToken(c.apiSecret) {
 		req.Header.Set("Authorization", "Bearer "+c.apiSecret)
@@ -283,7 +273,7 @@ func (c *Client) setHeaders(req *http.Request, workspaceUID string, accountWide 
 }
 
 func (c *Client) connectionError(err error) error {
-	// A *url.Error names the endpoint, company token included: redact it from the message.
+	// A *url.Error names the endpoint, company token included.
 	reason := redactCompanyToken(err.Error(), c.endpoint)
 	return &ConnectionError{
 		Message: fmt.Sprintf("could not reach the Paradime API at %s (%s)", RedactEndpoint(c.endpoint), reason),
@@ -307,8 +297,6 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// withoutUnreadableLinks drops the errors on linked fields the key can't read, when the
-// object holding the field was read and the field reads null.
 func withoutUnreadableLinks(errs []GraphQLError, data json.RawMessage, linkedFields []string) []GraphQLError {
 	var tree any
 	if err := json.Unmarshal(data, &tree); err != nil {

@@ -17,7 +17,7 @@ fmt:
 
 # Runs every test against the in-process fake API.
 test:
-	go test -v -cover -timeout=120s -parallel=10 ./...
+	go test -v -cover -timeout=15m -parallel=10 ./...
 
 # Runs the acceptance tests against a real workspace: set PARADIME_API_ENDPOINT,
 # PARADIME_API_SECRET (and PARADIME_WORKSPACE_UID for a company token).

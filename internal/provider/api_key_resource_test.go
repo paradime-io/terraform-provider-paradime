@@ -11,8 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// inDays is a time some days from now, in whole seconds, written with a +02:00 offset as a
-// user might.
+// inDays is a time days from now, with a +02:00 offset as a user might write it.
 func inDays(days int) string {
 	return time.Now().Add(time.Duration(days) * 24 * time.Hour).Truncate(time.Second).In(time.FixedZone("CEST", 2*3600)).Format(time.RFC3339)
 }
@@ -104,7 +103,6 @@ func TestCompanyAPIKey(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"token", "capability_groups", "expires_at"},
 			},
 			{
-				// Another workspace replaces the key: the old one is revoked.
 				PreConfig: func() { api.addWorkspace("ws-2") },
 				Config:    companyKeyConfig(api, "ci", settings(`["VIEW_USAGE", "MANAGE_USERS_ADMIN"]`, `["ws-1", "ws-2"]`)),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -123,7 +121,6 @@ func TestCompanyAPIKey(t *testing.T) {
 				),
 			},
 			{
-				// Other groups replace it too.
 				Config: companyKeyConfig(api, "ci", settings(`["VIEW_USAGE"]`, `["ws-1", "ws-2"]`)),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("paradime_company_api_key.test", plancheck.ResourceActionDestroyBeforeCreate)},
@@ -131,7 +128,6 @@ func TestCompanyAPIKey(t *testing.T) {
 				Check: resource.TestCheckResourceAttr("paradime_company_api_key.test", "capabilities.#", "1"),
 			},
 			{
-				// A key revoked outside Terraform is created again.
 				PreConfig: func() { api.do(func() { api.keys().company["3"].RevokedAt = ptr(time.Now()) }) },
 				Config:    companyKeyConfig(api, "ci", settings(`["VIEW_USAGE"]`, `["ws-1", "ws-2"]`)),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -140,7 +136,6 @@ func TestCompanyAPIKey(t *testing.T) {
 				Check: resource.TestCheckResourceAttr("paradime_company_api_key.test", "id", "4"),
 			},
 			{
-				// A workspace the key reached was deleted: the key is replaced.
 				PreConfig: func() { api.do(func() { api.workspaces["ws-2"].Deleted = true }) },
 				Config:    companyKeyConfig(api, "ci", settings(`["VIEW_USAGE"]`, `["ws-1"]`)),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -179,9 +174,7 @@ resource "paradime_company_api_key" "test" {
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// Paradime doesn't report a key's groups: an imported key takes the configured
-				// ones, without being replaced; it has no token. Its expiry, read in UTC, is the
-				// configured time written another way: it stays.
+				// Paradime doesn't report a key's groups: an imported key takes the configured ones.
 				Config: config,
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("paradime_company_api_key.test", plancheck.ResourceActionUpdate)},
@@ -194,7 +187,6 @@ resource "paradime_company_api_key" "test" {
 				),
 			},
 			{
-				// Then a change of groups replaces it.
 				Config: api.providerConfig() + `
 resource "paradime_company_api_key" "test" {
   name              = "existing"
@@ -221,7 +213,6 @@ func TestCompanyAPIKeyRefused(t *testing.T) {
 		_, _, _ = api.createKey(map[string]any{"name": "taken", "capabilityGroups": []any{"VIEW_USAGE"}, "workspaceUids": []any{"ws-1"}}, "")
 	})
 	for _, c := range []struct{ name, settings, err string }{
-		// A key gets no more than the calling key.
 		{"lacking", `capability_groups = ["VIEW_AUDIT_LOGS"]
   workspace_uids = ["ws-1"]`, `(?s)MISSING_CAPABILITY: This API key does not hold the\s+'view_audit_logs'`},
 		{"unreachable", `capability_groups = ["VIEW_USAGE"]
@@ -231,7 +222,6 @@ func TestCompanyAPIKeyRefused(t *testing.T) {
   expires_at = "2020-01-01T00:00:00Z"`, "VALIDATION_FAILED: `expiresAt` must be in the future"},
 		{"taken", `capability_groups = ["VIEW_USAGE"]
   workspace_uids = ["ws-1"]`, `(?s)CONFLICT: An active company API key already has this name.*terraform import <address> 1`},
-		// Refused before any request.
 		{"bad-group", `capability_groups = ["ADMIN"]
   workspace_uids = ["ws-1"]`, `value must be one of`},
 		{"no-group", `capability_groups = []
@@ -263,7 +253,6 @@ func TestCompanyAPIKeyExpiry(t *testing.T) {
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// The calling key expires: a key it creates must expire no later.
 				Config:      config(""),
 				ExpectError: regexp.MustCompile(`(?s)This API key expires at .*must expire no\s+later`),
 			},
@@ -276,7 +265,6 @@ func TestCompanyAPIKeyExpiry(t *testing.T) {
 				Check:  resource.TestCheckResourceAttr("paradime_company_api_key.test", "expires_at", limit.Format(time.RFC3339)),
 			},
 			{
-				// Once it expires, the key is planned to be created again.
 				PreConfig: func() { api.do(func() { api.keys().company["1"].ExpiresAt = ptr(time.Now().Add(-time.Minute)) }) },
 				Config:    config(fmt.Sprintf("expires_at = %q", limit.Format(time.RFC3339))),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -344,7 +332,6 @@ func TestWorkspaceAPIKey(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"token", "capability_groups", "expires_at"},
 			},
 			{
-				// A new name replaces the key.
 				Config: workspaceKeyConfig(api, fmt.Sprintf(`
   name              = "dbt-ci-2"
   capability_groups = ["MANAGE_USERS_ADMIN"]
@@ -364,8 +351,6 @@ func TestWorkspaceAPIKey(t *testing.T) {
 				),
 			},
 			{
-				// Paradime refuses a second working key with the same name, and the error
-				// says how to import it.
 				Config: workspaceKeyConfig(api, fmt.Sprintf(`
   name              = "dbt-ci-2"
   capability_groups = ["MANAGE_USERS_ADMIN"]
@@ -424,8 +409,6 @@ resource "paradime_workspace_api_key" "test" {
 		Steps: []resource.TestStep{
 			{Config: config},
 			{
-				// The workspace and its keys go outside Terraform: the key leaves the state,
-				// and creating it again fails.
 				PreConfig: func() { api.do(func() { api.workspaces["ws-2"].Deleted = true }) },
 				Config:    config,
 				ConfigPlanChecks: resource.ConfigPlanChecks{

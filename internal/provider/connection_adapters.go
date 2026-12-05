@@ -2,11 +2,6 @@ package provider
 
 import "github.com/paradime-io/terraform-provider-paradime/internal/client"
 
-// The warehouse settings of a connection: one attribute per warehouse, each an object of
-// the warehouse's fields. The table follows WarehouseAdapterInput and the
-// *ConnectionSettings types of the Admin API (gql/admin_api/warehouse_connections.py in the
-// backend).
-
 type fieldKind int
 
 const (
@@ -16,25 +11,20 @@ const (
 )
 
 type adapterField struct {
-	// name is the Terraform attribute; gql the API's field, in input and settings alike.
 	name, gql string
 	kind      fieldKind
-	// secret fields are write-only in the API: settings return only has, a flag that says
-	// whether one is stored.
-	secret bool
-	has    string
-	// values are the allowed values of an enum.
+	// secret fields are write-only: settings return only the has flag, saying whether one is stored.
+	secret      bool
+	has         string
 	values      []string
 	description string
 }
 
 type adapterSpec struct {
-	// name is the Terraform attribute; gql the field of WarehouseAdapterInput.
 	name, gql   string
 	description string
-	// types are the warehouse types the API reports for a connection of this adapter.
-	types  []string
-	fields []adapterField
+	types       []string
+	fields      []adapterField
 }
 
 func str(name, gql, description string) adapterField {
@@ -155,8 +145,6 @@ var adapterSpecs = []adapterSpec{
 	},
 }
 
-// adapterForType returns the adapter of a warehouse type the API reports; nil for a type
-// this provider doesn't know.
 func adapterForType(warehouseType string) *adapterSpec {
 	for i := range adapterSpecs {
 		for _, t := range adapterSpecs[i].types {
@@ -170,9 +158,7 @@ func adapterForType(warehouseType string) *adapterSpec {
 
 var connectionScopes = []string{client.ScopeScheduler, client.ScopeAgent, client.ScopeDevelopmentShared, client.ScopeCost}
 
-// developmentPersonalFields are the settings each user enters in their own IDE onboarding:
-// a DEVELOPMENT_SHARED connection refuses them (personal_field_names in
-// core/datawarehouses/dev_connection_specs.py in the backend).
+// developmentPersonalFields are the per-user settings a DEVELOPMENT_SHARED connection refuses.
 var developmentPersonalFields = map[string][]string{
 	"snowflake":          {"role", "database", "warehouse", "schema", "username", "private_key", "private_key_passphrase", "profile"},
 	"bigquery":           {"dataset_name", "profile"},

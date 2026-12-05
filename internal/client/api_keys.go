@@ -10,7 +10,6 @@ import (
 const CapabilityGroupManageWorkspaces = "MANAGE_WORKSPACES"
 
 // CapabilityGroups are the capability groups of ApiKeyCapabilityGroup, as the API names them.
-// A company's plan, and the calling key, limit which it can give.
 var CapabilityGroups = []string{
 	"VIEW_AUDIT_LOGS", "MANAGE_BOLT_SCHEDULES", "MANAGE_BOLT_ADMIN", "METADATA_BOLT_SCHEDULES",
 	"MANAGE_CATALOG", "VIEW_DISCOVERY_DATA", "MANAGE_DINOAI_AGENT", "MANAGE_DINOAI",
@@ -61,8 +60,7 @@ type CompanyAPIKey struct {
 	} `json:"workspaces"`
 }
 
-// WorkspaceUIDs are the uids of the workspaces the key reaches that the calling key reaches
-// too, sorted.
+// WorkspaceUIDs returns the sorted uids of the key's workspaces that the calling key also reaches.
 func (k *CompanyAPIKey) WorkspaceUIDs() []string {
 	uids := []string{}
 	if k.Workspaces != nil {
@@ -82,8 +80,7 @@ type APIKey struct {
 	ExpiresAt    *string  `json:"expiresAt"`
 }
 
-// APIKeyInput creates an API key. ExpiresAt nil makes a key that never expires, which the
-// API refuses when the calling key expires.
+// APIKeyInput creates an API key. A nil ExpiresAt makes a key that never expires.
 type APIKeyInput struct {
 	Name             string
 	CapabilityGroups []string
@@ -103,8 +100,7 @@ func (in APIKeyInput) variables(company bool) map[string]any {
 	return map[string]any{"input": input}
 }
 
-// ListCompanyAPIKeys reads the company's active company API keys the calling key could
-// revoke, oldest first. Needs a company token.
+// ListCompanyAPIKeys reads the company's active company API keys, oldest first; needs a company token.
 func (c *Client) ListCompanyAPIKeys(ctx context.Context) ([]CompanyAPIKey, error) {
 	query := `
 		query adminCompanyApiKeys($first: Int, $after: String) {
@@ -127,8 +123,7 @@ func (c *Client) ListCompanyAPIKeys(ctx context.Context) ([]CompanyAPIKey, error
 	})
 }
 
-// GetCompanyAPIKey finds an active company API key by id; nil when there is none, as once
-// it is revoked.
+// GetCompanyAPIKey finds an active company API key by id; nil when there is none.
 func (c *Client) GetCompanyAPIKey(ctx context.Context, id string) (*CompanyAPIKey, error) {
 	keys, err := c.ListCompanyAPIKeys(ctx)
 	if err != nil {
@@ -142,8 +137,7 @@ func (c *Client) GetCompanyAPIKey(ctx context.Context, id string) (*CompanyAPIKe
 	return nil, nil
 }
 
-// CreateCompanyAPIKey creates a company API key and returns it with its token, which is
-// never shown again. The key gets no more than the calling key.
+// CreateCompanyAPIKey creates a company API key and returns it with its one-time token.
 func (c *Client) CreateCompanyAPIKey(ctx context.Context, input APIKeyInput) (*CompanyAPIKey, string, error) {
 	var data struct {
 		Created *struct {
@@ -171,7 +165,7 @@ func (c *Client) CreateCompanyAPIKey(ctx context.Context, input APIKeyInput) (*C
 	return data.Created.Key, data.Created.Token, nil
 }
 
-// RevokeCompanyAPIKey revokes a company API key. Revoking it again is not an error.
+// RevokeCompanyAPIKey revokes a company API key; revoking it again is not an error.
 func (c *Client) RevokeCompanyAPIKey(ctx context.Context, id string) error {
 	return c.Execute(ctx, Request{
 		Query: `
@@ -187,9 +181,7 @@ func (c *Client) RevokeCompanyAPIKey(ctx context.Context, id string) error {
 	}, nil)
 }
 
-// ListAPIKeys reads a workspace's API keys that still work and that the calling key could
-// revoke, oldest first. uid empty reads the key's workspace, or the one a company token
-// targets. A workspace that no longer exists is NOT_FOUND.
+// ListAPIKeys reads a workspace's active API keys, oldest first; uid empty reads the key's own workspace.
 func (c *Client) ListAPIKeys(ctx context.Context, uid string) ([]APIKey, error) {
 	uid = c.Workspace(uid)
 	query := `
@@ -220,8 +212,7 @@ func (c *Client) ListAPIKeys(ctx context.Context, uid string) ([]APIKey, error) 
 	})
 }
 
-// GetAPIKey finds a workspace API key that still works by id; nil when there is none, as
-// once it is revoked or expired.
+// GetAPIKey finds an active workspace API key by id; nil when there is none.
 func (c *Client) GetAPIKey(ctx context.Context, workspaceUID, id string) (*APIKey, error) {
 	keys, err := c.ListAPIKeys(ctx, workspaceUID)
 	if err != nil {
@@ -235,8 +226,7 @@ func (c *Client) GetAPIKey(ctx context.Context, workspaceUID, id string) (*APIKe
 	return nil, nil
 }
 
-// CreateAPIKey creates a workspace API key and returns it with its token, which is never
-// shown again. The key gets no more than the calling key.
+// CreateAPIKey creates a workspace API key and returns it with its one-time token.
 func (c *Client) CreateAPIKey(ctx context.Context, workspaceUID string, input APIKeyInput) (*APIKey, string, error) {
 	var data struct {
 		Created *struct {
@@ -264,7 +254,7 @@ func (c *Client) CreateAPIKey(ctx context.Context, workspaceUID string, input AP
 	return data.Created.Key, data.Created.Token, nil
 }
 
-// RevokeAPIKey revokes a workspace API key. Revoking it again is not an error.
+// RevokeAPIKey revokes a workspace API key; revoking it again is not an error.
 func (c *Client) RevokeAPIKey(ctx context.Context, workspaceUID, id string) error {
 	return c.Execute(ctx, Request{
 		Query: `
@@ -280,8 +270,7 @@ func (c *Client) RevokeAPIKey(ctx context.Context, workspaceUID, id string) erro
 	}, nil)
 }
 
-// apiTimeLayouts are the forms the API writes times in: RFC 3339, or, for the times API
-// keys hold, UTC without an offset.
+// apiTimeLayouts includes the offset-less UTC form that API key times use.
 var apiTimeLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999"}
 
 // ParseTime reads a time as the API writes it; one without an offset is UTC.

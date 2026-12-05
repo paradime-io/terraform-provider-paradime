@@ -27,13 +27,8 @@ var (
 	_ resource.ResourceWithModifyPlan  = (*autoJoinDomainsResource)(nil)
 )
 
-// domainLabel is a label of a domain as Paradime takes it (core/signup/domain_whitelist.py
-// normalise_domain): letters, digits and inner hyphens, at most 63.
 var domainLabel = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// validDomain reports whether Paradime takes domain as it is: at most 253 characters, at
-// least two labels, the last not all digits. Paradime trims and lowercases a domain first:
-// the provider asks for the result, so the state matches the configuration.
 func validDomain(domain string) bool {
 	labels := strings.Split(domain, ".")
 	if len(domain) > 253 || len(labels) < 2 {
@@ -47,7 +42,6 @@ func validDomain(domain string) bool {
 	return strings.Trim(labels[len(labels)-1], "0123456789") != ""
 }
 
-// domainValidator checks a domain with validDomain.
 type domainValidator struct{}
 
 func (domainValidator) Description(context.Context) string {
@@ -63,7 +57,6 @@ func (v domainValidator) ValidateString(ctx context.Context, req validator.Strin
 	resp.Diagnostics.AddAttributeError(req.Path, "Invalid domain", fmt.Sprintf("%q %s.", req.ConfigValue.ValueString(), v.Description(ctx)))
 }
 
-// NewAutoJoinDomainsResource builds the paradime_auto_join_domains resource.
 func NewAutoJoinDomainsResource() resource.Resource {
 	return &autoJoinDomainsResource{}
 }
@@ -175,16 +168,13 @@ func (r *autoJoinDomainsResource) Delete(ctx context.Context, req resource.Delet
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Paradime's default is no domains.
 	_, err := r.client.SetAutoJoinDomains(ctx, state.WorkspaceUID.ValueString(), nil)
 	if err != nil && !workspaceGone(ctx, r.client, state.WorkspaceUID.ValueString(), err) {
 		apiError(&resp.Diagnostics, "Could not remove the auto-join domains", err)
 	}
 }
 
-// ModifyPlan replaces the resource when its workspace changes: when workspace_uid, or the
-// provider's workspace it defaults to, is not the one in the state. Setting workspace_uid to
-// the workspace it already manages, as after an import, changes nothing.
+// ModifyPlan replaces the resource when its workspace changes, but not when workspace_uid is set to the current one.
 func (r *autoJoinDomainsResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || r.client == nil {
 		return
@@ -204,14 +194,12 @@ func (r *autoJoinDomainsResource) ModifyPlan(ctx context.Context, req resource.M
 	}
 }
 
-// ImportState takes the workspace's uid.
 func (r *autoJoinDomainsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if req.ID == "" {
 		resp.Diagnostics.AddError("Invalid import ID", "Expected the workspace's uid.")
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
-	// The provider's own workspace needs no workspace_uid: keep it null when the ID is that.
 	if r.client == nil || req.ID != r.client.WorkspaceUID() {
 		resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("workspace_uid"), req.ID)...)
 	}

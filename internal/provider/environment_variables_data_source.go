@@ -14,7 +14,6 @@ import (
 
 var _ datasource.DataSourceWithConfigure = (*environmentVariablesDataSource)(nil)
 
-// NewEnvironmentVariablesDataSource builds the paradime_environment_variables data source.
 func NewEnvironmentVariablesDataSource() datasource.DataSource {
 	return &environmentVariablesDataSource{}
 }

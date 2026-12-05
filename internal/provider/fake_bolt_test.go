@@ -9,21 +9,14 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's Bolt schedules and Trigger URLs. Their rules follow
-// business_logic/external_api/admin/bolt.py and core/schedule/ui_schedules.py in the
-// backend: a schedule is stored as sent, a create with a slug is idempotent with the same
-// settings and a CONFLICT otherwise, YAML schedules are refused, deleted slugs are never
-// reused, and a Trigger URL's secret is shown only by its create and rotate.
-
 type fakeBolt struct {
 	schedules map[string]*fakeSchedule
-	// deleted holds the slugs of deleted schedules; yaml the slugs of deployed YAML schedules.
-	deleted map[string]bool
-	yaml    map[string]bool
-	urls    map[string]*fakeTriggerURL
-	gone    map[string]bool
-	next    int
-	seeded  bool
+	deleted   map[string]bool
+	yaml      map[string]bool
+	urls      map[string]*fakeTriggerURL
+	gone      map[string]bool
+	next      int
+	seeded    bool
 }
 
 type fakeSchedule struct {
@@ -39,7 +32,6 @@ type fakeTriggerURL struct {
 	Order, SecretVersion                 int
 }
 
-// The settings a schedule stores, as the backend's ui_schedule_matches compares them.
 var fakeScheduleSettings = []string{
 	"name", "schedule", "timezone", "environment", "commands", "gitBranch", "ownerEmail",
 	"description", "slaSeconds", "triggerOnMerge", "triggerOnWebhook", "scheduleTrigger",
@@ -63,7 +55,6 @@ func boltOf(ws *fakeWorkspace) *fakeBolt {
 func (f *fakeAPI) handleBolt(ws *fakeWorkspace, op string, variables map[string]any) (data any, ferr *fakeError, handled bool) {
 	b := boltOf(ws)
 	if !b.seeded && ws == f.workspaces["ws-1"] {
-		// The provider's workspace has the schedules of f.schedules, defined in YAML.
 		for slug := range f.schedules {
 			b.yaml[slug] = true
 		}
@@ -163,8 +154,6 @@ func fakeYAMLSchedule(slug, action string) *fakeError {
 	return &fakeError{client.CodeConflict, fmt.Sprintf("Schedule '%s' is defined in YAML; %s it in the repository and deploy it with `deployBoltSchedules`.", slug, action)}
 }
 
-// scheduleSpec checks a schedule's settings as validate_api_schedule and put_schedule_name do,
-// and returns the stored settings.
 func (f *fakeAPI) scheduleSpec(slug string, input map[string]any) (map[string]any, *fakeError) {
 	invalid := func(format string, args ...any) *fakeError {
 		return &fakeError{client.CodeValidationFailed, slug + ": " + fmt.Sprintf(format, args...)}
@@ -211,7 +200,6 @@ func (f *fakeAPI) scheduleSpec(slug string, input map[string]any) (map[string]an
 			}
 		}
 	}
-	// dbt commands need a Bolt warehouse connection somewhere in the workspace.
 	connected := false
 	for _, c := range f.connections {
 		connected = connected || c.Scope == client.ScopeScheduler
@@ -336,8 +324,6 @@ func (f *fakeAPI) triggerURLNode(b *fakeBolt, u *fakeTriggerURL, withSchedule bo
 	}
 }
 
-// addBoltConnection gives ws-1's production environment a warehouse connection, which dbt
-// commands need.
 func (f *fakeAPI) addBoltConnection() {
 	f.do(func() {
 		f.workspaces["ws-1"].connections[connectionKey(client.ScopeScheduler, "production", client.DefaultConnectionID)] = &fakeConnection{
@@ -348,5 +334,4 @@ func (f *fakeAPI) addBoltConnection() {
 	})
 }
 
-// bolt returns ws-1's Bolt state, for tests to read and change with api.do.
 func (f *fakeAPI) bolt() *fakeBolt { return boltOf(f.workspaces["ws-1"]) }

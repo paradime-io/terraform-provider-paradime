@@ -12,24 +12,19 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// actionsTerraform skips a test below Terraform 1.14, the first with actions.
 var actionsTerraform = []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_14_0)}
 
-// fastDeploys polls deploy jobs every few milliseconds for the test.
 func fastDeploys(t *testing.T) {
 	deploy := deployPollInterval
 	deployPollInterval = 5 * time.Millisecond
 	t.Cleanup(func() { deployPollInterval = deploy })
 }
 
-// invoke declares an action and a terraform_data that invokes it when created, both named
-// "this".
 func invoke(actionType, body string) string {
 	return invokeAs("this", actionType, body)
 }
 
-// invokeAs is invoke with another name, for a step that invokes an action again: a
-// terraform_data already created invokes nothing.
+// invokeAs takes another name because a terraform_data already created invokes nothing.
 func invokeAs(name, actionType, body string) string {
 	return fmt.Sprintf(`
 action %[2]q %[1]q {
@@ -50,8 +45,6 @@ resource "terraform_data" %[1]q {
 `, name, actionType, body)
 }
 
-// TestActionExamples applies the documented action examples against the fake API. They
-// are kept out of TestExamples, which runs on Terraform versions without actions.
 func TestActionExamples(t *testing.T) {
 	fastDeploys(t)
 	for _, file := range []string{

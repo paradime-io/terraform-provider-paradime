@@ -8,11 +8,6 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's consumption budgets. Their rules follow business_logic/external_api/admin/
-// budgets.py in the backend. The fake's key is a company key granted every workspace,
-// unless fakeBudgetState.partialKey is set; it doesn't refuse a workspace key, as the
-// backend does for WORKSPACE and PLATFORM.
-
 type fakeBudget struct {
 	ID                 int
 	Unit, Scope        string
@@ -23,16 +18,14 @@ type fakeBudget struct {
 }
 
 type fakeBudgetState struct {
-	// budgets by target key, PLATFORM's included.
 	budgets map[string]*fakeBudget
 	nextID  int
-	// partialKey makes the key one not granted every workspace: PLATFORM is refused.
+	// partialKey makes the key one not granted every workspace.
 	partialKey bool
 	// members are the user uids of each workspace's members, past and present.
 	members map[string][]string
 }
 
-// fakeBudgetStates holds each fake's budgets: PLATFORM's is the company's, in no workspace.
 var fakeBudgetStates = map[*fakeAPI]*fakeBudgetState{}
 
 func fakeBudgets(f *fakeAPI) *fakeBudgetState {
@@ -97,8 +90,6 @@ func init() {
 	})
 }
 
-// workspace returns the workspace a request targets through X-Paradime-Workspace: the
-// provider's when absent.
 func (s *fakeBudgetState) workspace(f *fakeAPI, header string) (*fakeWorkspace, *fakeError) {
 	uid := header
 	if uid == "" {
@@ -111,7 +102,6 @@ func (s *fakeBudgetState) workspace(f *fakeAPI, header string) (*fakeWorkspace, 
 	return ws, nil
 }
 
-// resolve finds what target names, as _resolve_target does.
 func (s *fakeBudgetState) resolve(f *fakeAPI, header, unit string, target map[string]any) (*fakeBudget, *fakeError) {
 	set := []string{}
 	for _, name := range []string{"platform", "workspaceUid", "userUid", "allAgents", "agentSlug"} {

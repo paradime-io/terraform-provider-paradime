@@ -50,7 +50,6 @@ resource "paradime_auto_join_domains" "test" {
 				),
 			},
 			{
-				// Naming the workspace it already manages changes nothing in Paradime.
 				Config: config(`
   workspace_uid = "ws-1"
   domains       = ["example.org", "sub.example.net"]
@@ -72,7 +71,6 @@ resource "paradime_auto_join_domains" "test" {
 				ImportStateVerify: true,
 			},
 			{
-				// Domains changed outside Terraform are set back.
 				PreConfig: func() { api.do(func() { api.usersOf(api.workspaces["ws-1"]).domains = []string{"example.com"} }) },
 				Config: config(`
   workspace_uid = "ws-1"
@@ -89,7 +87,6 @@ resource "paradime_auto_join_domains" "test" {
 				},
 			},
 			{
-				// An empty set turns auto-join off, and keeps the resource.
 				Config: config(`domains = []`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_auto_join_domains.test", "domains.#", "0"),
@@ -130,7 +127,6 @@ resource "paradime_auto_join_domains" "test" {
 				ImportStateVerify: true,
 			},
 			{
-				// Another workspace: the old one's domains are removed, the new one's set.
 				Config: config("ws-1"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("paradime_auto_join_domains.test", plancheck.ResourceActionDestroyBeforeCreate)},
@@ -143,7 +139,6 @@ resource "paradime_auto_join_domains" "test" {
 				},
 			},
 			{
-				// The workspace is deleted outside Terraform: the domains go with it.
 				PreConfig: func() { api.do(func() { api.workspaces["ws-1"].Deleted = true }) },
 				Config:    config("ws-1"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -181,8 +176,6 @@ resource "paradime_auto_join_domains" "test" {
 	}
 }
 
-// TestAutoJoinDomainRule checks the provider's domain rule against the fake's, which follows
-// the backend's normalise_domain.
 func TestAutoJoinDomainRule(t *testing.T) {
 	for _, domain := range []string{
 		"example.com", "a.b.c.example.co.uk", "xn--bcher-kva.example", "1password.com", "example.c0m", "a-b.io",

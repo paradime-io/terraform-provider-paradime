@@ -31,8 +31,6 @@ resource "paradime_git_deploy_key" "this" {
 		},
 		Steps: []resource.TestStep{
 			{
-				// Creating it takes the workspace's key, creating the first one; a trigger
-				// set at create doesn't rotate it.
 				Config: config(`rotation_trigger = "1"`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "id", "ws-1"),
@@ -41,7 +39,6 @@ resource "paradime_git_deploy_key" "this" {
 				),
 			},
 			{
-				// Rotated out of band: the new key reads back, with no change planned.
 				PreConfig: func() { api.do(func() { api.git("ws-1").Key = "ssh-rsa OTHER" }) },
 				Config:    config(`rotation_trigger = "1"`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
@@ -54,7 +51,6 @@ resource "paradime_git_deploy_key" "this" {
 				Check:  resource.TestCheckResourceAttr(name, "public_key", "ssh-rsa AAAAFAKE2 ssh@paradime.io-ws-1"),
 			},
 			{
-				// Removing the trigger rotates it too.
 				Config: config(``),
 				Check:  resource.TestCheckResourceAttr(name, "public_key", "ssh-rsa AAAAFAKE3 ssh@paradime.io-ws-1"),
 			},

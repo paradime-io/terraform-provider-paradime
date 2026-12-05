@@ -19,13 +19,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 )
 
-// fakeGitHubProvider stands in for the GitHub provider (integrations/github) in tests: its
-// github_repository_deploy_key adds a deploy key to the fake's remote
-// git@github.com:<owner>/<repository>.git, as the real one adds it on GitHub. Only the
-// attributes the examples use.
+// fakeGitHubProvider stands in for the GitHub provider: its deploy keys go to the fake's remotes.
 type fakeGitHubProvider struct{ api *fakeAPI }
 
-// gitHubFactories serves the Paradime provider and the GitHub stand-in.
 func gitHubFactories(api *fakeAPI) map[string]func() (tfprotov6.ProviderServer, error) {
 	return map[string]func() (tfprotov6.ProviderServer, error){
 		"paradime": providerserver.NewProtocol6WithError(New("test")()),

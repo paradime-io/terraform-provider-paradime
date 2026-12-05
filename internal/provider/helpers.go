@@ -9,8 +9,7 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// clientFrom reads the provider's client from Configure data; nil before the provider is
-// configured, which happens during validation.
+// clientFrom returns nil before the provider is configured, as during validation.
 func clientFrom(data any, diags *diag.Diagnostics) *client.Client {
 	if data == nil {
 		return nil
@@ -23,7 +22,6 @@ func clientFrom(data any, diags *diag.Diagnostics) *client.Client {
 	return c
 }
 
-// apiError adds an error diagnostic for err, as returned by the client.
 func apiError(diags *diag.Diagnostics, summary string, err error) {
 	diags.AddError(summary, err.Error())
 }
@@ -49,7 +47,6 @@ func linkSlug(l *client.Link) types.String {
 	return types.StringValue(l.Slug)
 }
 
-// optionalString returns a pointer to v's value, or nil when it is null or unknown.
 func optionalString(v types.String) *string {
 	if v.IsNull() || v.IsUnknown() {
 		return nil

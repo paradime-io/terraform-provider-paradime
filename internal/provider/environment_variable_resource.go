@@ -28,7 +28,6 @@ var (
 	_ resource.ResourceWithModifyPlan  = (*environmentVariableResource)(nil)
 )
 
-// NewEnvironmentVariableResource builds the paradime_environment_variable resource.
 func NewEnvironmentVariableResource() resource.Resource {
 	return &environmentVariableResource{}
 }
@@ -45,7 +44,6 @@ type environmentVariableModel struct {
 	Value           types.String `tfsdk:"value"`
 }
 
-// variableID is `WORKSPACE/<name>`, or `ENVIRONMENT/<environment_slug>/<name>`.
 func variableID(environmentSlug, name string) string {
 	if environmentSlug == "" {
 		return client.VariableScopeWorkspace + "/" + name
@@ -108,7 +106,6 @@ func (r *environmentVariableResource) Configure(_ context.Context, req resource.
 	r.client = clientFrom(req.ProviderData, &resp.Diagnostics)
 }
 
-// ModifyPlan plans the id from the name, which can change in place.
 func (r *environmentVariableResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return
@@ -133,8 +130,7 @@ func (r *environmentVariableResource) Create(ctx context.Context, req resource.C
 	}
 	ws, env, name := plan.WorkspaceUID.ValueString(), plan.EnvironmentSlug.ValueString(), plan.Name.ValueString()
 
-	// Setting a variable that exists overwrites it, and a destroy would then delete it:
-	// refuse to take it over.
+	// Setting a variable that exists silently overwrites it.
 	existing, err := r.client.ListEnvironmentVariables(ctx, ws, env)
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the environment variables", err)
@@ -168,7 +164,6 @@ func (r *environmentVariableResource) Read(ctx context.Context, req resource.Rea
 	}
 	variables, err := r.client.ListEnvironmentVariables(ctx, state.WorkspaceUID.ValueString(), state.EnvironmentSlug.ValueString())
 	if client.IsNotFound(err) {
-		// The environment is gone, and its variables with it.
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -196,7 +191,7 @@ func (r *environmentVariableResource) Update(ctx context.Context, req resource.U
 	ws, env, name := plan.WorkspaceUID.ValueString(), plan.EnvironmentSlug.ValueString(), plan.Name.ValueString()
 
 	if !plan.Name.Equal(state.Name) {
-		// A rename keeps the value, and a retry of a finished one succeeds.
+		// A rename keeps the value.
 		_, err := r.client.RenameEnvironmentVariable(ctx, ws, env, state.Name.ValueString(), name)
 		if err != nil {
 			if client.HasCode(err, client.CodeConflict) {
@@ -205,8 +200,6 @@ func (r *environmentVariableResource) Update(ctx context.Context, req resource.U
 			apiError(&resp.Diagnostics, "Could not rename the environment variable", err)
 			return
 		}
-		// Save the rename now: if setting the value fails, the state names the variable
-		// Paradime has.
 		renamed := state
 		renamed.Name, renamed.ID = plan.Name, types.StringValue(variableID(env, name))
 		resp.Diagnostics.Append(resp.State.Set(ctx, &renamed)...)
@@ -234,13 +227,11 @@ func (r *environmentVariableResource) Delete(ctx context.Context, req resource.D
 		_, err := r.client.DeleteEnvironmentVariables(ctx, state.WorkspaceUID.ValueString(), state.EnvironmentSlug.ValueString(), []string{state.Name.ValueString()})
 		return err
 	})
-	// NOT_FOUND: the environment is gone, and the variable with it.
 	if err != nil && !client.IsNotFound(err) {
 		apiError(&resp.Diagnostics, "Could not delete the environment variable", err)
 	}
 }
 
-// set writes one variable, keeping the scope's others.
 func (r *environmentVariableResource) set(ctx context.Context, ws, env, name, value string) error {
 	return retryWhileScopeBusy(ctx, func() error {
 		_, err := r.client.SetEnvironmentVariables(ctx, ws, env, map[string]string{name: value}, client.VariableModeMerge)
@@ -248,19 +239,13 @@ func (r *environmentVariableResource) set(ctx context.Context, ws, env, name, va
 	})
 }
 
-// scopeBusyTimeout is how long a write retries while Paradime reports another write to the
-// same scope in progress; scopeBusyInterval is how often it tries.
 var (
 	scopeBusyTimeout  = 60 * time.Second
 	scopeBusyInterval = 2 * time.Second
 )
 
-// retryWhileScopeBusy runs write until it succeeds, fails otherwise, or scopeBusyTimeout
-// passes. Paradime writes a scope's variables as one set, one write at a time: a write that
-// waits too long for another, or that another changed under it, is a CONFLICT with no field,
-// asking for a retry. Terraform writes the variables of one scope in parallel, and no
-// ordering in the configuration can prevent that, so retry here. A CONFLICT about an input
-// field (an ambiguous environment slug) is not retried.
+// retryWhileScopeBusy retries a CONFLICT with no field: Paradime's answer while another write to
+// the same scope is in progress, which Terraform's parallel writes cause.
 func retryWhileScopeBusy(ctx context.Context, write func() error) error {
 	deadline := time.Now().Add(scopeBusyTimeout)
 	for {
@@ -278,8 +263,6 @@ func retryWhileScopeBusy(ctx context.Context, write func() error) error {
 	}
 }
 
-// ImportState takes `[<workspace_uid>/]WORKSPACE/<name>`, or
-// `[<workspace_uid>/]ENVIRONMENT/<environment_slug>/<name>` for an environment's variable.
 func (r *environmentVariableResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.Split(req.ID, "/")
 	var ws, env, name string
@@ -307,7 +290,6 @@ func (r *environmentVariableResource) ImportState(ctx context.Context, req resou
 	}
 }
 
-// variableValue refuses a value Paradime refuses, without showing the value.
 type variableValue struct{}
 
 func (variableValue) Description(context.Context) string {

@@ -85,8 +85,6 @@ resource "paradime_warehouse_connection" "production" {
 				),
 			},
 			{
-				// Rename it, change its dbt version, and clear the branch; partial parsing,
-				// left out, keeps its value.
 				Config: config(`
   name        = "Analytics Europe"
   dbt_version = "1.9-latest"
@@ -116,7 +114,6 @@ func TestWorkspaceNameTaken(t *testing.T) {
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{{
-			// Paradime would return the existing workspace; the provider refuses to take it over.
 			Config: api.providerConfig() + `
 resource "paradime_workspace" "new" {
   name = "analytics"
@@ -157,8 +154,7 @@ func TestLastWorkspace(t *testing.T) {
 	api := newFakeAPI(t)
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// removed blocks came in Terraform 1.7.
-		TerraformVersionChecks: []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_7_0)},
+		TerraformVersionChecks:   []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_7_0)},
 		Steps: []resource.TestStep{
 			{
 				Config: api.providerConfig() + `
@@ -180,7 +176,6 @@ resource "paradime_workspace" "only" {
 				ExpectError: regexp.MustCompile(`CONFLICT.*last workspace`),
 			},
 			{
-				// Leave it in place: forget it rather than destroy it.
 				Config: api.providerConfig() + `
 removed {
   from = paradime_workspace.only

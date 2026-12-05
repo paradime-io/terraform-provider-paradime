@@ -17,7 +17,6 @@ resource "paradime_integration" "main" {
 `
 }
 
-// connected returns the integration name's saved credentials in the fake's workspace uid.
 func (f *fakeAPI) integration(uid, name string) *fakeIntegration {
 	var saved *fakeIntegration
 	f.do(func() { saved = fakeIntegrations(f.workspaces[uid])[name] })
@@ -55,7 +54,6 @@ func TestIntegrationLifecycle(t *testing.T) {
 		CheckDestroy:             expectNoIntegrations(t, api),
 		Steps: []resource.TestStep{
 			{
-				// Paradime saves the base URL with https:// added: the configured value stays.
 				Config: looker("client-1", "secret-1"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "id", "looker"),
@@ -72,7 +70,6 @@ func TestIntegrationLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// New credentials: an update in place.
 				Config: looker("client-2", "secret-2"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
@@ -85,7 +82,6 @@ func TestIntegrationLifecycle(t *testing.T) {
 				},
 			},
 			{
-				// Secrets can't be read back; the base URL imports as Paradime saved it.
 				ResourceName:            addr,
 				ImportState:             true,
 				ImportStateId:           "looker",
@@ -99,7 +95,6 @@ func TestIntegrationLifecycle(t *testing.T) {
 				},
 			},
 			{
-				// The secret was removed in Paradime: Terraform sets it again.
 				PreConfig: func() {
 					api.do(func() { delete(fakeIntegrations(api.workspaces["ws-1"])["LOOKER"].Secrets, "clientSecret") })
 				},
@@ -115,7 +110,6 @@ func TestIntegrationLifecycle(t *testing.T) {
 				},
 			},
 			{
-				// The client id was changed in Paradime: Terraform sets it back.
 				PreConfig: func() {
 					api.do(func() { fakeIntegrations(api.workspaces["ws-1"])["LOOKER"].Settings["clientId"] = "someone-else" })
 				},
@@ -131,7 +125,6 @@ func TestIntegrationLifecycle(t *testing.T) {
 				},
 			},
 			{
-				// Disconnected in Paradime: Terraform connects it again.
 				PreConfig: func() {
 					api.do(func() { delete(fakeIntegrations(api.workspaces["ws-1"]), "LOOKER") })
 				},
@@ -141,8 +134,6 @@ func TestIntegrationLifecycle(t *testing.T) {
 				},
 			},
 			{
-				// Another integration is another object: the resource is replaced, and Looker
-				// disconnected.
 				Config: integrationConfig(api, `
   fivetran = {
     api_key    = "fivetran-key-1234"
@@ -208,7 +199,6 @@ func TestIntegrationKeyHint(t *testing.T) {
 	})
 }
 
-// Values Paradime saves in another form keep the configured form; sets ignore order.
 func TestIntegrationNormalizedSettings(t *testing.T) {
 	api := newFakeAPI(t)
 	const addr = "paradime_integration.main"
@@ -237,7 +227,6 @@ func TestIntegrationNormalizedSettings(t *testing.T) {
 				),
 			},
 			{
-				// Left out, every project is imported: Paradime reads an empty list.
 				Config: integrationConfig(api, `
   tableau = {
     url        = "https://prod-uk-a.online.tableau.com/#/site/acme/projects"
@@ -345,7 +334,6 @@ func TestIntegrationErrors(t *testing.T) {
 				ExpectError: regexp.MustCompile(`non-public address`),
 			},
 			{
-				// Refused credentials save nothing.
 				Config: integrationConfig(api, `
   hightouch = {
     api_key = "refused-key"
@@ -354,7 +342,6 @@ func TestIntegrationErrors(t *testing.T) {
 				ExpectError: regexp.MustCompile(`CONNECTION_TEST_FAILED`),
 			},
 			{
-				// An integration connected outside Terraform is not taken over.
 				PreConfig: func() {
 					if api.integration("ws-1", "HIGHTOUCH") != nil {
 						t.Errorf("refused credentials were saved")
@@ -378,7 +365,6 @@ func TestIntegrationErrors(t *testing.T) {
 				ExpectError:   regexp.MustCompile(`Invalid import ID`),
 			},
 			{
-				// Clean up the integration connected outside Terraform.
 				PreConfig: func() {
 					api.do(func() { delete(fakeIntegrations(api.workspaces["ws-1"]), "ROOTLY") })
 				},
@@ -388,8 +374,7 @@ func TestIntegrationErrors(t *testing.T) {
 	})
 }
 
-// An imported integration has no secrets in the configuration: Paradime refuses to change
-// an endpoint setting until they are set.
+// Paradime refuses to change an endpoint setting until the secrets are set.
 func TestIntegrationEndpointNeedsSecrets(t *testing.T) {
 	api := newFakeAPI(t)
 	api.do(func() {
@@ -417,7 +402,6 @@ func TestIntegrationEndpointNeedsSecrets(t *testing.T) {
 				ImportStatePersist: true,
 			},
 			{
-				// Nothing to change: the saved key is kept.
 				Config:   newRelic("123", ""),
 				PlanOnly: true,
 			},
@@ -438,7 +422,6 @@ func TestIntegrationEndpointNeedsSecrets(t *testing.T) {
 	})
 }
 
-// A company token manages another workspace's integrations through workspace_uid.
 func TestIntegrationOtherWorkspace(t *testing.T) {
 	api := newFakeAPI(t)
 	api.addWorkspace("ws-2")
@@ -469,8 +452,7 @@ func TestIntegrationOtherWorkspace(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"pagerduty.api_key"},
 			},
 			{
-				// The workspace was deleted, and the integration with it: Paradime answers
-				// MISSING_CAPABILITY for it, and the provider reads it as gone.
+				// Paradime answers MISSING_CAPABILITY for a deleted workspace's integration.
 				PreConfig: func() {
 					api.do(func() { api.workspaces["ws-2"].Deleted = true })
 				},

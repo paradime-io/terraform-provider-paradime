@@ -17,18 +17,16 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// fastGitJobs polls connect jobs every few milliseconds for the test.
 func fastGitJobs(t *testing.T) {
 	interval, timeout := gitJobPollInterval, gitJobTimeout
 	gitJobPollInterval = 5 * time.Millisecond
 	t.Cleanup(func() { gitJobPollInterval, gitJobTimeout = interval, timeout })
 }
 
-// git returns ws's repository, for checks; the caller holds the fake's lock.
+// git returns ws's repository; the caller holds the fake's lock.
 func (f *fakeAPI) git(uid string) *fakeGit { return gitOf(f.workspaces[uid]) }
 
-// requiredProviders matches an example's terraform block: the test framework serves the
-// providers under hashicorp/, so the GitHub stand-in can't answer to integrations/github.
+// requiredProviders matches an example's terraform block: the test framework serves providers only under hashicorp/.
 var requiredProviders = regexp.MustCompile(`(?s)^terraform \{.*?\n\}\n`)
 
 func readExample(t *testing.T, file string) string {
@@ -40,9 +38,6 @@ func readExample(t *testing.T, file string) string {
 	return requiredProviders.ReplaceAllString(string(example), "")
 }
 
-// TestGitExamples applies the git examples, which chain the deploy key into the GitHub
-// provider, with a stand-in for the GitHub provider. TestExamples can't: it serves only
-// this provider.
 func TestGitExamples(t *testing.T) {
 	fastGitJobs(t)
 	t.Run("paradime_git_repository", func(t *testing.T) {
@@ -83,7 +78,6 @@ func TestGitExamples(t *testing.T) {
 					},
 				},
 				{
-					// A new trigger rotates the key, and GitHub's key follows.
 					Config: api.providerConfig() + strings.Replace(example, `"2026-12"`, `"2027-06"`, 1),
 					ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 						plancheck.ExpectResourceAction("paradime_git_deploy_key.this", plancheck.ResourceActionUpdate),
@@ -180,8 +174,6 @@ func TestGitRepositoryLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Another repository, with the dbt project in a folder, written untidily:
-				// connected in place, and the clone replaced.
 				Config: api.providerConfig() + deployKeyRepository("git@github.com:acme/monorepo.git", `dbt_project_dir = "./dbt/"`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
 					plancheck.ExpectResourceAction(name, plancheck.ResourceActionUpdate),
@@ -208,7 +200,6 @@ func TestGitRepositoryLifecycle(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"deploy_key.dbt_project_dir"},
 			},
 			{
-				// Saved but not cloned, out of band: the plan connects it again.
 				PreConfig: func() { api.do(func() { api.git("ws-1").Status = "PENDING" }) },
 				Config:    api.providerConfig() + deployKeyRepository("git@github.com:acme/monorepo.git", `dbt_project_dir = "./dbt/"`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
@@ -220,7 +211,6 @@ func TestGitRepositoryLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// The GitHub App lost access: a warning, and no change.
 				PreConfig: func() { api.do(func() { api.git("ws-1").State = client.GitStateDegraded }) },
 				Config:    api.providerConfig() + deployKeyRepository("git@github.com:acme/monorepo.git", `dbt_project_dir = "./dbt/"`),
 				Check:     resource.TestCheckResourceAttr(name, "state", "DEGRADED"),
@@ -250,8 +240,6 @@ resource "paradime_git_repository" "this" {
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// The deploy key is not on the repository: the job's reason, without the
-				// SSH client's debug lines.
 				Config:      config("git@github.com:acme/analytics.git", ""),
 				ExpectError: regexp.MustCompile(`(?s)Paradime could not connect the git repository.*CONNECTION_TEST_FAILED:\s+Cloning\s+into.*Permission\s+denied\s+\(publickey\)\.\s+fatal:\s+Could\s+not\s+read`),
 			},
@@ -260,7 +248,6 @@ resource "paradime_git_repository" "this" {
 				ExpectError: regexp.MustCompile(`CONNECTION_TEST_FAILED`),
 			},
 			{
-				// The key is on it, but dbt_project.yml is not where the configuration says.
 				PreConfig: func() {
 					var key string
 					api.do(func() { key = api.git("ws-1").Key })
@@ -275,7 +262,6 @@ resource "paradime_git_repository" "this" {
 				ExpectError: regexp.MustCompile(`VALIDATION_FAILED:\s+We\s+could\s+not\s+find\s+'dbt_project.yml'`),
 			},
 			{
-				// Nothing was connected, and nothing is in the state.
 				Config: config("git@github.com:acme/monorepo.git", `dbt_project_dir = "dbt"`),
 				Check: func(s *terraform.State) error {
 					if g := s.RootModule().Resources["paradime_git_repository.this"]; g == nil || g.Primary.Attributes["uri"] != "git@github.com:acme/monorepo.git" {
@@ -338,8 +324,6 @@ resource "paradime_git_repository" "this" {
 	}
 }
 
-// TestGitRepositoryTakeover checks a workspace that has a repository: another one is
-// refused, the same one is taken.
 func TestGitRepositoryTakeover(t *testing.T) {
 	fastGitJobs(t)
 	api := newFakeAPI(t)
@@ -366,8 +350,7 @@ resource "paradime_git_repository" "this" {
 				ExpectError: regexp.MustCompile(`(?s)Workspace ws-1 is connected to\s+git@ssh.dev.azure.com:v3/acme/data/analytics\s+\(SSH_DEPLOY_KEY\).*terraform import <address> ws-1`),
 			},
 			{
-				// The same repository at Azure DevOps' legacy host, which Paradime stores at
-				// the current one: taken, with no clone.
+				// Paradime stores Azure DevOps' legacy host as the current one: no clone.
 				Config: config("acme@vs-ssh.visualstudio.com:v3/acme/data/analytics"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_git_repository.this", "deploy_key.uri", "acme@vs-ssh.visualstudio.com:v3/acme/data/analytics"),
@@ -428,7 +411,6 @@ resource "paradime_git_repository" "this" {
 				ImportStateVerify: true,
 			},
 			{
-				// Back to the deploy key, with the same repository: no clone.
 				Config: config(`deploy_key = {
     provider = "GITHUB"
     uri      = "git@github.com:acme/analytics.git"
@@ -436,7 +418,6 @@ resource "paradime_git_repository" "this" {
 				Check: resource.TestCheckResourceAttr(name, "mode", "SSH_DEPLOY_KEY"),
 			},
 			{
-				// Move the current repository to the App: the ids stay unset.
 				Config: config(`github_app = {}`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "mode", "GITHUB_APP"),
@@ -444,7 +425,6 @@ resource "paradime_git_repository" "this" {
 				),
 			},
 			{
-				// Moved back to the deploy key in Paradime: the plan moves it to the App again.
 				PreConfig: func() { api.do(func() { api.git("ws-1").Mode = client.GitModeDeployKey }) },
 				Config:    config(`github_app = {}`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
@@ -453,7 +433,6 @@ resource "paradime_git_repository" "this" {
 				Check: resource.TestCheckResourceAttr(name, "mode", "GITHUB_APP"),
 			},
 			{
-				// The GitLab connection's project.
 				Config: config(`gitlab_app = {
     base_url   = "https://gitlab.com"
     project_id = "3003"
@@ -578,8 +557,6 @@ data "paradime_setup_status" "new" {
 				ImportStateVerify: true,
 			},
 			{
-				// The workspace was deleted out of band: everything in it is gone, and is
-				// created again.
 				PreConfig: func() {
 					api.do(func() { api.workspaces["ws-new-1"].Deleted = true })
 					api.authorize("git@github.com:acme/analytics.git", "ssh-rsa AAAAFAKE2 ssh@paradime.io-ws-new-2")
@@ -604,10 +581,8 @@ func TestGitImportBlocks(t *testing.T) {
 	})
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// Import blocks came in Terraform 1.5; plan-time import checks in the test framework need 1.5 too.
-		TerraformVersionChecks: []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_5_0)},
+		TerraformVersionChecks:   []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_5_0)},
 		Steps: []resource.TestStep{{
-			// Imported by the provider's workspace with workspace_uid set to it: no replace.
 			Config: api.providerConfig() + `
 import {
   to = paradime_git_repository.this

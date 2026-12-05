@@ -59,7 +59,6 @@ func TestWarehouseConnectionLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Change a setting and the name: an update, not a replacement.
 				Config: config(`
   name = "DuckDB (analytics)"
   duckdb = {
@@ -77,7 +76,6 @@ func TestWarehouseConnectionLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Secrets can't be read back: an import leaves them unset.
 				ResourceName:            addr,
 				ImportState:             true,
 				ImportStateId:           "SCHEDULER/production/default",
@@ -85,7 +83,6 @@ func TestWarehouseConnectionLifecycle(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"duckdb.profile"},
 			},
 			{
-				// The secret was removed in Paradime: Terraform sets it again.
 				PreConfig: func() {
 					api.do(func() { delete(api.connections["SCHEDULER/production/default"].Secrets, "profile") })
 				},
@@ -110,7 +107,6 @@ func TestWarehouseConnectionLifecycle(t *testing.T) {
 				},
 			},
 			{
-				// Switch to another warehouse in place.
 				Config: config(`
   name = "Postgres via profile"
   profile_connection = {
@@ -131,7 +127,6 @@ func TestWarehouseConnectionLifecycle(t *testing.T) {
 	})
 }
 
-// A setting left out of the configuration that Paradime defaults shows no change.
 func TestWarehouseConnectionServerDefaults(t *testing.T) {
 	api := newFakeAPI(t)
 	resource.UnitTest(t, resource.TestCase{
@@ -194,7 +189,6 @@ func TestWarehouseConnectionDefault(t *testing.T) {
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// The first connection of an environment is its default.
 				Config: api.providerConfig() + first,
 			},
 			{
@@ -209,8 +203,6 @@ func TestWarehouseConnectionDefault(t *testing.T) {
 				ExpectError: regexp.MustCompile(`set\s+.is_default = true.\s+on\s+that\s+one`),
 			},
 			{
-				// Remove the default and make the other one the default in one apply: the
-				// delete waits for the new default.
 				Config: api.providerConfig() + second("is_default = true"),
 				Check:  isDefault("SCHEDULER/production/second", true),
 			},
@@ -237,7 +229,6 @@ func TestWarehouseConnectionDeleteGivesUp(t *testing.T) {
 `),
 			},
 			{
-				// Another connection, made outside Terraform, keeps the environment busy.
 				PreConfig: func() {
 					api.do(func() {
 						api.connections["SCHEDULER/production/other"] = &fakeConnection{

@@ -14,19 +14,12 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// fakeAPI is an in-memory stand-in for the Paradime Admin API, answering the operations
-// the provider sends by their GraphQL operation name.
-//
-// Its rules follow the backend: business_logic/external_api/admin/environments.py and
-// gql/admin_api/environment.py in paradime-io/paradime-backend. When the backend changes,
-// change this to match.
 type fakeAPI struct {
 	t      *testing.T
 	mu     sync.Mutex
 	server *httptest.Server
 
-	// environments, deleted and connections are the maps of the workspace the request in
-	// progress targets; between requests, those of the provider's workspace, ws-1.
+	// environments, deleted and connections are the maps of the workspace the request targets; ws-1's between requests.
 	environments map[string]*fakeEnvironment
 	deleted      map[string]*fakeEnvironment
 	connections  map[string]*fakeConnection
@@ -35,9 +28,7 @@ type fakeAPI struct {
 	schedules    map[string]bool
 	dbtVersions  map[string]bool
 
-	// requests counts the requests per operation name.
-	requests map[string]int
-	// workspaceHeaders holds the X-Paradime-Workspace header per operation name.
+	requests         map[string]int
 	workspaceHeaders map[string][]string
 }
 
@@ -62,8 +53,6 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 	t.Helper()
 	f := &fakeAPI{
 		t: t,
-		// Every workspace has the built-in production Bolt environment and a default agent
-		// environment.
 		environments: map[string]*fakeEnvironment{
 			"production": {Slug: "production", Type: client.EnvironmentTypeScheduler, Name: "Production", IsDefault: true},
 			"dinoai":     {Slug: "dinoai", Type: client.EnvironmentTypeAgent, Name: "DinoAI", IsDefault: true, DeferEnvironment: "production"},
@@ -153,7 +142,6 @@ func (f *fakeAPI) handle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"data": data})
 		return
 	}
-	// The rest act on the workspace in X-Paradime-Workspace, the provider's when absent.
 	uid := r.Header.Get(client.WorkspaceHeader)
 	if uid == "" {
 		uid = "ws-1"
@@ -243,7 +231,6 @@ func (f *fakeAPI) create(input map[string]any) (*fakeEnvironment, *fakeError) {
 	}
 	env := &fakeEnvironment{Slug: slug, Type: envType, Name: name, Branch: branch, DbtVersion: dbtVersion}
 	if envType == client.EnvironmentTypeAgent {
-		// A new agent environment defers to the default Bolt environment.
 		env.DeferEnvironment = f.defaultOf(client.EnvironmentTypeScheduler)
 	}
 	delete(f.deleted, slug)
@@ -404,7 +391,7 @@ func (f *fakeAPI) page(envType string) map[string]any {
 	}
 }
 
-// do runs fn with the fake's lock held, for test steps that change it out of band.
+// do runs fn with the fake's lock held.
 func (f *fakeAPI) do(fn func()) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

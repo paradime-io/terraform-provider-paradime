@@ -10,10 +10,6 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's users, auto-join domains and API keys. Their rules follow
-// business_logic/external_api/admin/users.py and api_keys.py in the backend, and
-// core/signup/domain_whitelist.py.
-
 type fakeUser struct {
 	Email, UID, AccountType, Status, InviteStatus string
 }
@@ -33,23 +29,20 @@ type fakeAPIKey struct {
 	RevokedAt  *time.Time
 }
 
-// fakeKeys is the account's API keys, and what the calling key holds.
 type fakeKeys struct {
-	nextID  int
-	company map[string]*fakeAPIKey
-	// workspace holds the workspace keys, by id; each names its workspace.
+	nextID    int
+	company   map[string]*fakeAPIKey
 	workspace map[string]*fakeAPIKey
 	// callerExpiry is when the calling key expires; nil when it never does.
 	callerExpiry *time.Time
-	// callerLacks are the capability groups the calling key doesn't hold.
-	callerLacks map[string]bool
+	callerLacks  map[string]bool
 }
 
 func (f *fakeAPI) usersOf(ws *fakeWorkspace) *fakeUsers {
 	return extState(ws, "users", func() *fakeUsers { return &fakeUsers{} })
 }
 
-// keys is the account's: kept with ws-1, which every fake has.
+// keys returns the account's keys, kept with ws-1.
 func (f *fakeAPI) keys() *fakeKeys {
 	return extState(f.workspaces["ws-1"], "apiKeys", func() *fakeKeys {
 		return &fakeKeys{
@@ -70,8 +63,7 @@ var fakeGroupCapabilities = map[string][]string{
 
 var (
 	fakeDomainLabel = regexp.MustCompile(`^[a-z0-9-]{1,63}$`)
-	// fakeEmailRule is utils/email.py is_valid_email.
-	fakeEmailRule = regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)
+	fakeEmailRule   = regexp.MustCompile(`^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$`)
 )
 
 func init() {
@@ -158,7 +150,6 @@ func (f *fakeAPI) handleUsers(ws *fakeWorkspace, op string, variables map[string
 		if key == nil || key.Workspace != ws.UID {
 			return nil, &fakeError{client.CodeNotFound, fmt.Sprintf("No API key with id '%s' here.", id)}, true
 		}
-		// Revoking a workspace key makes it expire now.
 		if key.ExpiresAt == nil || key.ExpiresAt.After(time.Now()) {
 			key.ExpiresAt = ptr(time.Now().UTC())
 		}
@@ -221,7 +212,6 @@ func (us *fakeUsers) create(input map[string]any) (*fakeUser, *fakeError) {
 		case u.InviteStatus == client.InviteStatusPending:
 			return nil, &fakeError{client.CodeConflict, "This email already has a pending invitation to this workspace."}
 		}
-		// An expired invitation gives way to the new one.
 	}
 	us.users = kept
 	u := &fakeUser{Email: email, AccountType: role, Status: client.UserStatusInvited, InviteStatus: client.InviteStatusPending}
@@ -239,8 +229,6 @@ func (us *fakeUsers) member(input map[string]any) (*fakeUser, *fakeError) {
 	return nil, &fakeError{client.CodeNotFound, fmt.Sprintf("No user with uid '%s' has been a member of this workspace.", uid)}
 }
 
-// acceptInvite makes the invitee with email in ws a member, as when they sign up; it
-// returns their uid.
 func (f *fakeAPI) acceptInvite(wsUID, email string) string {
 	var uid string
 	f.do(func() {
@@ -259,7 +247,6 @@ func (f *fakeAPI) acceptInvite(wsUID, email string) string {
 	return uid
 }
 
-// setUser changes the user with email in the provider's workspace, out of band.
 func (f *fakeAPI) setUser(email string, change func(u *fakeUser)) {
 	f.do(func() {
 		for _, u := range f.usersOf(f.workspaces["ws-1"]).users {
@@ -272,7 +259,6 @@ func (f *fakeAPI) setUser(email string, change func(u *fakeUser)) {
 	})
 }
 
-// addMember adds an active member to ws, out of band.
 func (f *fakeAPI) addMember(wsUID, email, role string) {
 	f.do(func() {
 		users := f.usersOf(f.workspaces[wsUID])
@@ -311,8 +297,7 @@ func fakeNormaliseDomain(domain string) (string, bool) {
 	return candidate, true
 }
 
-// handleAccountKeys answers the company API key operations, and the reads of a workspace
-// by uid: its auto-join domains and API keys.
+// handleAccountKeys answers the company API key operations and the reads of a workspace by uid.
 func (f *fakeAPI) handleAccountKeys(op, header string, variables map[string]any) (data any, ferr *fakeError, handled bool) {
 	input, _ := variables["input"].(map[string]any)
 	keys := f.keys()
@@ -375,8 +360,7 @@ func (f *fakeAPI) handleAccountKeys(op, header string, variables map[string]any)
 	}
 }
 
-// workspaceByUID finds the workspace a read names in workspaceUid, else in the header, else
-// the provider's; NOT_FOUND when it doesn't exist.
+// workspaceByUID finds the workspace in workspaceUid, else the header, else the provider's.
 func (f *fakeAPI) workspaceByUID(variables map[string]any, header string) (*fakeWorkspace, *fakeError) {
 	uid, _ := variables["workspaceUid"].(string)
 	if uid == "" {

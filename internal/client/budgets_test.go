@@ -11,8 +11,6 @@ const budgetsPage = `{"data":{"consumptionBudgets":{"edges":[
 	{"node":{"unit":"DINOAI_CREDITS","scope":"AGENT","workspace":{"uid":"ws-default"},"userUid":null,"agentSlug":"triage","monthlyAllowance":9007199254740993,"updatedAt":"x"}}
 ],"totalCount":3,"pageInfo":{"endCursor":null,"hasNextPage":false}}}}`
 
-// A budget is found by its scope, workspace and key; its allowance reads as a 64-bit
-// integer.
 func TestGetConsumptionBudget(t *testing.T) {
 	srv, calls := serve(t, reply(200, budgetsPage))
 	c, _ := newClient(t, Config{Endpoint: srv.URL, APISecret: "prdm_cmp_tok", WorkspaceUID: "ws-default"})
@@ -32,8 +30,6 @@ func TestGetConsumptionBudget(t *testing.T) {
 	}
 }
 
-// PLATFORM and WORKSPACE are named without a workspace header; the others act on the
-// workspace in it.
 func TestConsumptionBudgetTargets(t *testing.T) {
 	ok := `{"data":{"setConsumptionBudget":{"consumptionBudget":{"unit":"DINOAI_CREDITS","scope":"X","monthlyAllowance":1}}}}`
 	srv, calls := serve(t, reply(200, ok), reply(200, ok), reply(200, ok), reply(200, ok), reply(200, ok))

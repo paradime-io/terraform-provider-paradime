@@ -25,7 +25,6 @@ var (
 	_ resource.ResourceWithValidateConfig = (*dinoAIAgentGraphResource)(nil)
 )
 
-// NewDinoAIAgentGraphResource builds the paradime_dinoai_agent_graph resource.
 func NewDinoAIAgentGraphResource() resource.Resource {
 	return &dinoAIAgentGraphResource{}
 }
@@ -91,7 +90,6 @@ func (r *dinoAIAgentGraphResource) Configure(_ context.Context, req resource.Con
 	r.client = clientFrom(req.ProviderData, &resp.Diagnostics)
 }
 
-// ValidateConfig refuses what Paradime would: an agent delegating to itself, and a cycle.
 func (r *dinoAIAgentGraphResource) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
 	var edges types.Set
 	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("edges"), &edges)...)
@@ -122,8 +120,7 @@ func (r *dinoAIAgentGraphResource) ValidateConfig(ctx context.Context, req resou
 	}
 }
 
-// findCycle returns a cycle of adjacency, its first agent repeated at its end; nil when
-// there is none.
+// findCycle returns a cycle with its first agent repeated at the end, or nil.
 func findCycle(adjacency map[string][]string) []string {
 	const (
 		unseen = iota
@@ -218,7 +215,7 @@ func (r *dinoAIAgentGraphResource) Update(ctx context.Context, req resource.Upda
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete removes every delegation Terraform can set. Agents from code keep theirs.
+// Delete clears the delegations; agents from code keep theirs.
 func (r *dinoAIAgentGraphResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state dinoAIAgentGraphModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -231,12 +228,10 @@ func (r *dinoAIAgentGraphResource) Delete(ctx context.Context, req resource.Dele
 	}
 }
 
-// ImportState takes the workspace's uid.
 func (r *dinoAIAgentGraphResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importSingleton(ctx, r.client, req, resp)
 }
 
-// set sends m's edges, then reads the delegations back into m.
 func (r *dinoAIAgentGraphResource) set(ctx context.Context, m *dinoAIAgentGraphModel) (diags diag.Diagnostics) {
 	var models []agentEdgeModel
 	diags.Append(m.Edges.ElementsAs(ctx, &models, false)...)
@@ -285,7 +280,6 @@ func (r *dinoAIAgentGraphResource) set(ctx context.Context, m *dinoAIAgentGraphM
 	return diags
 }
 
-// fromAPI sets the edges of the agents Terraform can manage: not those from code.
 func (m *dinoAIAgentGraphModel) fromAPI(ctx context.Context, agents []client.DinoAIAgent) diag.Diagnostics {
 	edges := []agentEdgeModel{}
 	for i := range agents {

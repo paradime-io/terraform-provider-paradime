@@ -26,7 +26,6 @@ var (
 	_ resource.ResourceWithImportState = (*workspaceResource)(nil)
 )
 
-// NewWorkspaceResource builds the paradime_workspace resource.
 func NewWorkspaceResource() resource.Resource {
 	return &workspaceResource{}
 }
@@ -134,8 +133,7 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 	}
 	name := plan.Name.ValueString()
 
-	// Paradime returns an existing workspace of the same name in place of creating one:
-	// refuse to take one over, which a destroy would then delete.
+	// Paradime returns an existing workspace of the same name instead of creating one.
 	existing, err := r.client.ListWorkspaces(ctx)
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the workspaces", err)
@@ -154,7 +152,6 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 		apiError(&resp.Diagnostics, "Could not create the workspace", err)
 		return
 	}
-	// Save it right away, so a failure below leaves it in the state.
 	created := plan
 	created.DbtPartialParsing, created.DefaultBranch, created.ScheduleDeploymentBranch = types.BoolNull(), types.StringNull(), types.StringNull()
 	resp.Diagnostics.Append(created.fromAPI(ctx, ws)...)
@@ -259,12 +256,10 @@ func (r *workspaceResource) Delete(ctx context.Context, req resource.DeleteReque
 	}
 }
 
-// ImportState takes the workspace's uid.
 func (r *workspaceResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// readEnvironments sets the slugs of the workspace's default environments.
 func (r *workspaceResource) readEnvironments(ctx context.Context, m *workspaceResourceModel) (diags diag.Diagnostics) {
 	environments, err := r.client.ListEnvironments(ctx, m.ID.ValueString(), "")
 	if err != nil {

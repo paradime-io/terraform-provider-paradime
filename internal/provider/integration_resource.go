@@ -30,7 +30,6 @@ var (
 	_ resource.ResourceWithModifyPlan     = (*integrationResource)(nil)
 )
 
-// NewIntegrationResource builds the paradime_integration resource.
 func NewIntegrationResource() resource.Resource {
 	return &integrationResource{}
 }
@@ -64,7 +63,6 @@ type integrationModel struct {
 	Rootly      types.Object `tfsdk:"rootly"`
 }
 
-// blocks returns the integration attributes by name.
 func (m *integrationModel) blocks() map[string]*types.Object {
 	return map[string]*types.Object{
 		"looker": &m.Looker, "fivetran": &m.Fivetran, "datadog": &m.Datadog, "tableau": &m.Tableau,
@@ -75,8 +73,6 @@ func (m *integrationModel) blocks() map[string]*types.Object {
 	}
 }
 
-// spec returns the integration whose attribute is set; else, as after an import, the one
-// the id names. Nil when neither is known.
 func (m *integrationModel) spec() *integrationSpec {
 	blocks := m.blocks()
 	for i := range integrationSpecs {
@@ -206,8 +202,6 @@ func (r *integrationResource) ValidateConfig(ctx context.Context, req resource.V
 	resp.Diagnostics.AddError("Missing integration", "Set one of "+strings.Join(names, ", ")+".")
 }
 
-// ModifyPlan replaces the resource when the configuration switches to another integration:
-// they are different objects in Paradime.
 func (r *integrationResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return
@@ -236,8 +230,6 @@ func (r *integrationResource) ModifyPlan(ctx context.Context, req resource.Modif
 	}
 }
 
-// config returns the integration's IntegrationConfigInput: its configured values, by
-// GraphQL name.
 func (m *integrationModel) config(ctx context.Context, spec *integrationSpec) (map[string]any, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	settings := map[string]any{}
@@ -277,8 +269,7 @@ func (r *integrationResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	ws := plan.WorkspaceUID.ValueString()
 
-	// setIntegration replaces the credentials of a connected integration: refuse to take one
-	// over, which a destroy would then disconnect.
+	// Setting an integration silently replaces a connected one's credentials.
 	existing, err := r.client.GetIntegration(ctx, ws, spec.enum)
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the integration", err)
@@ -378,8 +369,6 @@ func (r *integrationResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 }
 
-// ImportState takes `[<workspace_uid>/]<integration>`, where the integration is its
-// attribute name, such as `power_bi`, or its Paradime name, such as `POWER_BI`.
 func (r *integrationResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	ws, name := "", req.ID
 	if i := strings.LastIndex(req.ID, "/"); i >= 0 {
@@ -401,7 +390,7 @@ func (r *integrationResource) ImportState(ctx context.Context, req resource.Impo
 	}
 }
 
-// secretHint is secret_hint in the backend: the last four characters of a value, masked.
+// secretHint is the masked hint Paradime returns for a value.
 func secretHint(value string) string {
 	if len(value) > 8 {
 		return "****" + value[len(value)-4:]
@@ -409,11 +398,7 @@ func secretHint(value string) string {
 	return "****"
 }
 
-// fromAPI copies what the API returned into m. prior is what Terraform holds: the plan
-// after a change, the state on a read. The API never returns secrets, so they keep
-// prior's values, unless the API reports none saved. A setting the API saves in another
-// form, such as a host given as a URL, keeps prior's value while it saves as the API's.
-// On import, when prior holds no settings, every setting the API returns is taken.
+// fromAPI keeps prior's secrets, which the API never returns, and settings Paradime saves in another form.
 func (m *integrationModel) fromAPI(ctx context.Context, spec *integrationSpec, integration *client.Integration, prior *integrationModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	m.ID = types.StringValue(spec.name)

@@ -32,7 +32,6 @@ var (
 
 var apiKeyID = regexp.MustCompile(`^[0-9]+$`)
 
-// NewCompanyAPIKeyResource builds the paradime_company_api_key resource.
 func NewCompanyAPIKeyResource() resource.Resource {
 	return &companyAPIKeyResource{}
 }
@@ -52,7 +51,6 @@ type companyAPIKeyModel struct {
 	CreatedAt        types.String `tfsdk:"created_at"`
 }
 
-// apiKeyDescription is what both API key resources say about keys.
 const apiKeyDescription = "Paradime shows a key's token once, when it is created: the resource keeps it in the Terraform " +
 	"state, as the sensitive `token`, and an imported key has none. Protect the state accordingly. A key gets no more " +
 	"than the key Terraform uses: only capability groups that key holds, and no later expiry; Paradime refuses " +
@@ -61,7 +59,6 @@ const apiKeyDescription = "Paradime shows a key's token once, when it is created
 	"`create_before_destroy`, change its name too. Destroying the resource revokes the key at once. A key revoked or " +
 	"expired outside Terraform is planned to be created again."
 
-// apiKeyAttributes are the attributes both API key resources have.
 func apiKeyAttributes(groups []string) map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"id": schema.StringAttribute{
@@ -191,8 +188,7 @@ func (r *companyAPIKeyResource) Read(ctx context.Context, req resource.ReadReque
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Update only records the capability groups of an imported key, and its expiry written
-// another way: any other change replaces it.
+// Update only records groups after an import, or the same expiry written another way: any other change replaces the key.
 func (r *companyAPIKeyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state companyAPIKeyModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -215,7 +211,6 @@ func (r *companyAPIKeyResource) Delete(ctx context.Context, req resource.DeleteR
 	}
 }
 
-// ImportState takes the key's id.
 func (r *companyAPIKeyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if !apiKeyID.MatchString(req.ID) {
 		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("Expected the key's id, a number, got %q.", req.ID))
@@ -240,7 +235,6 @@ func (m *companyAPIKeyModel) fromAPI(ctx context.Context, k *client.CompanyAPIKe
 	return diags
 }
 
-// apiKeyInput reads the settings both kinds of key share.
 func apiKeyInput(ctx context.Context, name types.String, groups types.Set, expiresAt types.String) (client.APIKeyInput, diag.Diagnostics) {
 	input := client.APIKeyInput{Name: name.ValueString()}
 	diags := groups.ElementsAs(ctx, &input.CapabilityGroups, false)
@@ -255,8 +249,7 @@ func apiKeyInput(ctx context.Context, name types.String, groups types.Set, expir
 	return input, diags
 }
 
-// apiTime is the time the API returned, as an RFC 3339 time in UTC; or current, when that is
-// the same instant written another way, so the configured form stays.
+// apiTime returns value as RFC 3339 in UTC, or current when it is the same instant.
 func apiTime(current types.String, value *string) types.String {
 	if value == nil {
 		return types.StringNull()
@@ -273,7 +266,6 @@ func apiTime(current types.String, value *string) types.String {
 	return types.StringValue(t.UTC().Truncate(time.Second).Format(time.RFC3339))
 }
 
-// expired reports whether a key's expiry, as the API wrote it, has passed.
 func expired(value *string) bool {
 	if value == nil {
 		return false
@@ -289,14 +281,12 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// changedGroups replaces a key whose groups change, except right after an import, when the
-// state has none: Paradime doesn't report a key's groups.
+// changedGroups doesn't replace a key right after an import: Paradime doesn't report a key's groups.
 func changedGroups(_ context.Context, req planmodifier.SetRequest, resp *setplanmodifier.RequiresReplaceIfFuncResponse) {
 	resp.RequiresReplace = !req.StateValue.IsNull()
 }
 
-// otherInstant replaces a key whose expiry changes, unless the new value is the same instant
-// written another way, as after an import, which reads it in UTC.
+// otherInstant replaces a key unless the new expiry is the same instant written another way.
 func otherInstant(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
 	resp.RequiresReplace = true
 	if !isSet(req.StateValue) || !isSet(req.PlanValue) {
@@ -307,7 +297,6 @@ func otherInstant(_ context.Context, req planmodifier.StringRequest, resp *strin
 	resp.RequiresReplace = errA != nil || errB != nil || !a.Truncate(time.Second).Equal(b.Truncate(time.Second))
 }
 
-// rfc3339 checks a time is in RFC 3339 form.
 type rfc3339 struct{}
 
 func (rfc3339) Description(context.Context) string {

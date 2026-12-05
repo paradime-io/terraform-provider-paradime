@@ -16,7 +16,6 @@ import (
 
 var _ datasource.DataSourceWithConfigure = (*usersDataSource)(nil)
 
-// NewUsersDataSource builds the paradime_users data source.
 func NewUsersDataSource() datasource.DataSource { return &usersDataSource{} }
 
 type usersDataSource struct{ client *client.Client }

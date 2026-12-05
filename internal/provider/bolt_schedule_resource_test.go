@@ -19,7 +19,6 @@ resource "paradime_bolt_schedule" "` + name + `" {
 `
 }
 
-// expectNoSchedules checks, after destroy, that no schedule is left.
 func (f *fakeAPI) expectNoSchedules(t *testing.T) func(*terraform.State) error {
 	return func(*terraform.State) error {
 		f.do(func() {
@@ -31,7 +30,6 @@ func (f *fakeAPI) expectNoSchedules(t *testing.T) func(*terraform.State) error {
 	}
 }
 
-// storedSchedule reads a setting of the fake's schedule.
 func (f *fakeAPI) storedSchedule(slug string, check func(s *fakeSchedule) error) resource.TestCheckFunc {
 	return func(*terraform.State) error {
 		var err error
@@ -112,7 +110,6 @@ func TestBoltScheduleLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Change the settings in place: those left out are cleared.
 				Config: daily("daily", second),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
@@ -140,7 +137,6 @@ func TestBoltScheduleLifecycle(t *testing.T) {
 				ImportStateVerify: true,
 			},
 			{
-				// Changed in the UI: Terraform puts it back.
 				PreConfig: func() {
 					api.do(func() { api.bolt().schedules["daily"].Settings["name"] = "Changed in the UI" })
 				},
@@ -151,7 +147,6 @@ func TestBoltScheduleLifecycle(t *testing.T) {
 				Check: resource.TestCheckResourceAttr(addr, "name", "Daily (renamed)"),
 			},
 			{
-				// Resumed in the UI, and suspended left out of the configuration: Terraform keeps it.
 				PreConfig: func() {
 					api.do(func() { api.bolt().schedules["daily"].Suspended = false })
 				},
@@ -166,7 +161,6 @@ func TestBoltScheduleLifecycle(t *testing.T) {
 				Check: resource.TestCheckResourceAttr(addr, "suspended", "false"),
 			},
 			{
-				// A new slug is a new schedule.
 				Config: daily("daily-v2", second),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionDestroyBeforeCreate)},
@@ -187,7 +181,6 @@ func TestBoltScheduleLifecycle(t *testing.T) {
 	})
 }
 
-// Without a slug, Paradime mints one, which a change of name keeps.
 func TestBoltScheduleMintedSlug(t *testing.T) {
 	api := newFakeAPI(t)
 	api.addBoltConnection()
@@ -218,8 +211,7 @@ func TestBoltScheduleMintedSlug(t *testing.T) {
 	})
 }
 
-// A schedule deleted outside Terraform is created again, but Paradime never reuses a
-// deleted schedule's slug.
+// Paradime never reuses a deleted schedule's slug.
 func TestBoltScheduleDeletedOutside(t *testing.T) {
 	api := newFakeAPI(t)
 	api.addBoltConnection()
@@ -283,7 +275,6 @@ func TestBoltScheduleErrors(t *testing.T) {
 			planOnly(valid+`  commands = ["dbt run"]
   sla_seconds = 0`, `at least 1`),
 			{
-				// dbt commands need a warehouse connection.
 				Config:      config(valid + `  commands = ["dbt run"]`),
 				ExpectError: regexp.MustCompile(`VALIDATION_FAILED: This workspace has no data warehouse connection`),
 			},
@@ -307,8 +298,6 @@ resource "paradime_bolt_schedule" "bad" {
 	})
 }
 
-// Paradime returns an existing schedule with the same settings, and refuses one with other
-// settings, a YAML schedule's slug and a deleted schedule's slug: each error says what to do.
 func TestBoltScheduleConflicts(t *testing.T) {
 	api := newFakeAPI(t)
 	api.addBoltConnection()
@@ -339,7 +328,6 @@ func TestBoltScheduleConflicts(t *testing.T) {
 				ExpectError: regexp.MustCompile(`(?s)is defined in YAML.*paradime_schedules.yml.\s+Terraform manages only schedules`),
 			},
 			{
-				// A YAML schedule can't be imported either.
 				Config:        config("from-yaml"),
 				ResourceName:  "paradime_bolt_schedule.main",
 				ImportState:   true,
@@ -347,8 +335,6 @@ func TestBoltScheduleConflicts(t *testing.T) {
 				ExpectError:   regexp.MustCompile(`(?s)Schedules defined in the repository's\s+paradime_schedules.yml can't be imported`),
 			},
 			{
-				// The schedule Terraform manages becomes a YAML schedule: Terraform tries to
-				// create it again, and Paradime refuses.
 				Config: config("mine"),
 			},
 			{
@@ -362,7 +348,6 @@ func TestBoltScheduleConflicts(t *testing.T) {
 				ExpectError: regexp.MustCompile(`(?s)"mine" is a schedule defined in the repository's paradime_schedules.yml`),
 			},
 			{
-				// Out of the YAML again: its entry is back.
 				PreConfig: func() {
 					api.do(func() {
 						delete(api.bolt().yaml, "mine")

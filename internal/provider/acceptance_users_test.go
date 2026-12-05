@@ -12,25 +12,15 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// The acceptance tests of users, auto-join domains and API keys. They need, besides the
-// capabilities acceptance_test.go names, the User access admin and API keys admin
-// capabilities.
-//
-// Invitations go to tf-acc-...@example.com: Paradime sends the email, which no one receives.
-// No one accepts them, so the tests can't make a member: changing a member's role and
-// deactivating them are tested against the fake only.
-
-// accEmail returns an address no other run uses, at example.com.
 func accEmail(name string) string {
 	return accName(name) + "@example.com"
 }
 
-// accExpiry is a key expiry a week away, in whole hours: earlier than the expiry of the key
-// the tests use, which a new key must not outlive.
 func accExpiry() string {
 	return time.Now().Add(7 * 24 * time.Hour).UTC().Truncate(time.Hour).Format(time.RFC3339)
 }
 
+// Needs the User access admin capabilities.
 func TestAccUser(t *testing.T) {
 	ws, email := accName("user"), accEmail("user")
 	config := func(role, extra string) string {
@@ -74,12 +64,10 @@ data "paradime_users" "invited" {
 				ImportStateVerify: true,
 			},
 			{
-				// Paradime can't change a pending invitation: the plan fails.
 				Config:      config("ADMIN", ""),
 				ExpectError: regexp.MustCompile(`Can't change a pending invitation's role`),
 			},
 			{
-				// A second invitation to the email is refused before Paradime is asked.
 				Config: config("DEVELOPER", fmt.Sprintf(`
 resource "paradime_user" "twin" {
   workspace_uid = paradime_workspace.acc.id
@@ -94,6 +82,7 @@ resource "paradime_user" "twin" {
 	})
 }
 
+// Needs the User access admin capabilities.
 func TestAccAutoJoinDomains(t *testing.T) {
 	ws := accName("ajd")
 	config := func(domains string) string {
@@ -146,12 +135,10 @@ resource "paradime_auto_join_domains" "test" {
 				ImportStateVerify: true,
 			},
 			{
-				// The provider refuses what Paradime would: here, a host without a domain.
 				Config:      config(`["localhost"]`),
 				ExpectError: regexp.MustCompile(`must\s+be\s+a\s+domain`),
 			},
 			{
-				// Destroying the resource turns auto-join off.
 				Config: accWorkspace(ws),
 				Check:  expectDomains(""),
 			},
@@ -159,7 +146,6 @@ resource "paradime_auto_join_domains" "test" {
 	})
 }
 
-// checkKeysRevoked checks, after destroy, that the test's API keys no longer work.
 func checkKeysRevoked(t *testing.T) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		c := accClient(t)
@@ -171,7 +157,6 @@ func checkKeysRevoked(t *testing.T) resource.TestCheckFunc {
 					return fmt.Errorf("%s still works after destroy (%v)", name, err)
 				}
 			case "paradime_workspace_api_key":
-				// Its workspace is deleted too: the key goes with it, or was revoked first.
 				key, err := c.GetAPIKey(context.Background(), rs.Primary.Attributes["workspace_uid"], rs.Primary.ID)
 				if key != nil {
 					return fmt.Errorf("%s still works after destroy (%v)", name, err)
@@ -182,6 +167,7 @@ func checkKeysRevoked(t *testing.T) resource.TestCheckFunc {
 	}
 }
 
+// Needs the API keys admin capabilities.
 func TestAccCompanyAPIKey(t *testing.T) {
 	ws, name, expires := accName("ckey"), accName("ckey"), accExpiry()
 	config := func(extra string) string {
@@ -230,7 +216,6 @@ resource "paradime_company_api_key" "test" {
 				ImportStateVerifyIgnore: []string{"token", "capability_groups"},
 			},
 			{
-				// A key gets no more than the calling key: not a workspace it can't reach.
 				Config: config(fmt.Sprintf(`
 resource "paradime_company_api_key" "refused" {
   name              = %q
@@ -242,8 +227,6 @@ resource "paradime_company_api_key" "refused" {
 				ExpectError: regexp.MustCompile(`(?s)MISSING_CAPABILITY.*cannot\s+reach\s+workspace`),
 			},
 			{
-				// Nor a later expiry than the calling key's, nor none when it expires; and an
-				// expiry in the past is refused anyway.
 				Config: config(fmt.Sprintf(`
 resource "paradime_company_api_key" "refused" {
   name              = %q
@@ -255,7 +238,6 @@ resource "paradime_company_api_key" "refused" {
 				ExpectError: regexp.MustCompile("VALIDATION_FAILED.*`expiresAt` must be in the future"),
 			},
 			{
-				// Names are unique among working keys: the error names the key to import.
 				Config: config(fmt.Sprintf(`
 resource "paradime_company_api_key" "twin" {
   name              = %q
@@ -271,6 +253,7 @@ resource "paradime_company_api_key" "twin" {
 	})
 }
 
+// Needs the API keys admin capabilities.
 func TestAccWorkspaceAPIKey(t *testing.T) {
 	ws, expires := accName("wkey"), accExpiry()
 	config := func(name string) string {
@@ -315,7 +298,6 @@ resource "paradime_workspace_api_key" "test" {
 				ImportStateVerifyIgnore: []string{"token", "capability_groups"},
 			},
 			{
-				// A new name replaces the key: the old one stops working.
 				Config: config("dbt-ci-renamed"),
 				Check: func(s *terraform.State) error {
 					rs := s.RootModule().Resources["paradime_workspace_api_key.test"]

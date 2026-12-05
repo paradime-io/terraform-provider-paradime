@@ -10,7 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// squadOf returns the fake's delegates of agent slug in ws-1.
+// squadOf returns the delegates of agent slug in ws-1.
 func (f *fakeAPI) squadOf(slug string) []string {
 	var squad []string
 	f.do(func() {
@@ -73,7 +73,6 @@ func TestDinoAIAgentGraphLifecycle(t *testing.T) {
 					resource.TestCheckResourceAttr(addr, "id", "ws-1"),
 					resource.TestCheckResourceAttr(addr, "edges.#", "2"),
 					api.expectSquad(t, "lead", "docs", "sql"),
-					// Paradime gave lead invoke_agent; the agent's plan stays empty.
 					func(*terraform.State) error {
 						api.do(func() {
 							names := api.agents()["lead"].Spec["tools"].(map[string]any)["names"]
@@ -86,7 +85,6 @@ func TestDinoAIAgentGraphLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// A change to lead keeps its delegates, and invoke_agent.
 				Config: api.providerConfig() + threeAgents(`"read_file", "run_sql_query"`) + graphConfig(leadToSQL+",\n"+leadToDocs),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
@@ -103,7 +101,6 @@ func TestDinoAIAgentGraphLifecycle(t *testing.T) {
 				ImportStateVerify: true,
 			},
 			{
-				// A delegation added outside Terraform is removed.
 				PreConfig: func() { api.do(func() { api.agents()["sql"].Squad = []string{"docs"} }) },
 				Config:    api.providerConfig() + threeAgents(`"read_file", "run_sql_query"`) + graphConfig(leadToSQL+",\n"+leadToDocs),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -119,7 +116,6 @@ func TestDinoAIAgentGraphLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// No delegations: lead keeps invoke_agent in Paradime, and its plan stays empty.
 				Config: api.providerConfig() + threeAgents(`"read_file", "run_sql_query"`) + graphConfig(""),
 				Check:  api.expectSquad(t, "sql"),
 			},
@@ -138,7 +134,6 @@ func TestDinoAIAgentGraphDestroyClears(t *testing.T) {
 				Check:  api.expectSquad(t, "lead", "sql"),
 			},
 			{
-				// The graph goes, the agents stay.
 				Config: api.providerConfig() + agents,
 				Check:  api.expectSquad(t, "lead"),
 			},
@@ -146,8 +141,7 @@ func TestDinoAIAgentGraphDestroyClears(t *testing.T) {
 	})
 }
 
-// Removing an agent and the delegations to it in one apply needs create_before_destroy on
-// the agent: without it, Terraform deletes the agent first, which Paradime refuses.
+// Without create_before_destroy on the agent, Terraform deletes it first, which Paradime refuses.
 func TestDinoAIAgentRemovedWithItsDelegations(t *testing.T) {
 	for _, cbd := range []bool{false, true} {
 		t.Run(map[bool]string{false: "plain", true: "create_before_destroy"}[cbd], func(t *testing.T) {
@@ -197,7 +191,6 @@ func TestDinoAIAgentGraphFromCode(t *testing.T) {
 				ExpectError: regexp.MustCompile(`(?s)Agent "reviewer" comes from .*YAML file`),
 			},
 			{
-				// An agent from code can be delegated to; its own delegates stay out of edges.
 				Config: api.providerConfig() + agents + graphConfig(`{ from_slug = paradime_dinoai_agent.lead.slug, to_slug = "reviewer" }`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_dinoai_agent_graph.main", "edges.#", "1"),
@@ -205,7 +198,6 @@ func TestDinoAIAgentGraphFromCode(t *testing.T) {
 				),
 			},
 			{
-				// Destroying the graph keeps the YAML agent's delegates.
 				Config: api.providerConfig() + agents,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					api.expectSquad(t, "reviewer", "helper"),
@@ -231,7 +223,6 @@ func TestDinoAIAgentGraphValidation(t *testing.T) {
 				ExpectError: regexp.MustCompile(`cycle, a -> b -> c -> a`),
 			},
 			{
-				// Slugs Paradime makes are known only at apply, when Terraform checks the configuration again.
 				Config: api.providerConfig() + agentConfig("one", `name = "One"`) + agentConfig("two", `name = "Two"`) + graphConfig(`
   { from_slug = paradime_dinoai_agent.one.slug, to_slug = paradime_dinoai_agent.two.slug },
   { from_slug = paradime_dinoai_agent.two.slug, to_slug = paradime_dinoai_agent.one.slug },
@@ -288,7 +279,6 @@ resource "paradime_dinoai_settings" "main" {
 				ImportStateVerify: true,
 			},
 			{
-				// Changed outside Terraform: Terraform sets it back.
 				PreConfig: func() { api.do(func() { dinoAIOf(api.workspaces["ws-1"]).sqlQueryToolEnabled = false }) },
 				Config:    config(`sql_query_tool_enabled = true`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -297,7 +287,6 @@ resource "paradime_dinoai_settings" "main" {
 				Check: expect(true),
 			},
 			{
-				// Left out, Paradime's default.
 				Config: config(``),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(addr, "sql_query_tool_enabled", "false"),
@@ -312,7 +301,6 @@ resource "paradime_dinoai_settings" "main" {
 	})
 }
 
-// With a company token, the singletons of another workspace import with its uid.
 func TestDinoAISettingsOtherWorkspace(t *testing.T) {
 	api := newFakeAPI(t)
 	api.addWorkspace("ws-2")

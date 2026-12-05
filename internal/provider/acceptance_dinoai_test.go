@@ -13,10 +13,6 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The DinoAI acceptance tests need the DinoAI admin capabilities. They save Slack, Teams
-// and Jira settings on agents, which Paradime stores without contacting those services.
-
-// captureWorkspace stores the uid of paradime_workspace.acc in uid.
 func captureWorkspace(uid *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ws := s.RootModule().Resources["paradime_workspace.acc"]
@@ -28,6 +24,7 @@ func captureWorkspace(uid *string) resource.TestCheckFunc {
 	}
 }
 
+// Needs the DinoAI admin capabilities.
 func TestAccDinoAIAgent(t *testing.T) {
 	ws := accName("dinoai")
 	const addr = "paradime_dinoai_agent.analyst"
@@ -117,7 +114,6 @@ resource "paradime_dinoai_agent" "analyst" {
 				ImportStateVerify: true,
 			},
 			{
-				// The update replaces the whole definition: settings left out are cleared.
 				Config: config(`environment = paradime_workspace.acc.default_agent_environment`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckNoResourceAttr(addr, "tools"),
@@ -147,7 +143,6 @@ resource "paradime_dinoai_agent" "analyst" {
 				ExpectError: regexp.MustCompile(`VALIDATION_FAILED: The model family`),
 			},
 			{
-				// An agent made outside Terraform is refused, not taken over.
 				PreConfig: func() {
 					_, err := accClient(t).CreateDinoAIAgent(context.Background(), uid, client.DinoAIAgentInput{
 						Slug: ptr("outsider"), Name: "Outsider",
@@ -186,6 +181,7 @@ resource "paradime_dinoai_agent" "reserved" {
 	})
 }
 
+// Needs the DinoAI admin capabilities.
 func TestAccDinoAIAgentGraph(t *testing.T) {
 	ws := accName("dinoai-graph")
 	const graph = "paradime_dinoai_agent_graph.this"
@@ -226,7 +222,6 @@ resource "paradime_dinoai_agent_graph" "this" {
 		CheckDestroy:             checkWorkspacesDeleted(t),
 		Steps: []resource.TestStep{
 			{
-				// Paradime gives lead invoke_agent; the plans after stay empty.
 				Config: accWorkspace(ws) + lead + sql + docs + edges(leadToSQL+leadToDocs+sqlToDocs),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr(graph, "edges.#", "3"),
@@ -244,19 +239,15 @@ resource "paradime_dinoai_agent_graph" "this" {
 				ExpectError: regexp.MustCompile(`Delegation cycle`),
 			},
 			{
-				// Remove sql and the delegations to it in one apply: create_before_destroy on
-				// sql makes Terraform update the graph first.
 				Config: accWorkspace(ws) + lead + docs + edges(leadToDocs),
 				Check:  resource.TestCheckResourceAttr(graph, "edges.#", "1"),
 			},
 			{
-				// Without delegations, lead keeps invoke_agent in Paradime; its plan stays empty.
 				Config: accWorkspace(ws) + lead + docs + edges(""),
 				Check:  resource.TestCheckResourceAttr(graph, "edges.#", "0"),
 			},
 			{
-				// Last: a failed apply records the graph's new dependencies, without sql, which
-				// would let Terraform delete sql before it updates the graph.
+				// Must be the last step: a failed apply leaves dependencies that break later steps.
 				Config:      accWorkspace(ws) + lead + docs + edges(`{ from_slug = paradime_dinoai_agent.lead.slug, to_slug = "tf-acc-ghost" },`),
 				ExpectError: regexp.MustCompile(`VALIDATION_FAILED: unknown agent`),
 			},
@@ -264,6 +255,7 @@ resource "paradime_dinoai_agent_graph" "this" {
 	})
 }
 
+// Needs the DinoAI admin capabilities.
 func TestAccDinoAISettings(t *testing.T) {
 	ws := accName("dinoai-settings")
 	const addr = "paradime_dinoai_settings.this"
@@ -296,7 +288,6 @@ resource "paradime_dinoai_settings" "this" {
 				ImportStateVerify: true,
 			},
 			{
-				// Destroying the settings sets Paradime's defaults back.
 				Config: accWorkspace(ws),
 				Check: func(*terraform.State) error {
 					settings, err := accClient(t).GetDinoAISettings(context.Background(), uid)

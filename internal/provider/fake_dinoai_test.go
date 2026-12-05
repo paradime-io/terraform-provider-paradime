@@ -9,17 +9,11 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's DinoAI agent definitions and settings. Its rules follow the backend:
-// business_logic/external_api/admin/dinoai.py, gql/admin_api/dinoai.py and
-// core/dinoai_agent/definitions.py in paradime-io/paradime-backend.
-
 type fakeDinoAI struct {
 	agents              map[string]*fakeAgent
 	sqlQueryToolEnabled bool
 }
 
-// fakeAgent is a stored agent definition. spec is in the API's shape, with Paradime's
-// defaults filled in.
 type fakeAgent struct {
 	Slug, Name string
 	Source     string // "UI" or "YAML"
@@ -40,12 +34,11 @@ func init() {
 	fakeWorkspaceHandlers = append(fakeWorkspaceHandlers, handleDinoAI)
 }
 
-// dinoAI returns ws's DinoAI state.
 func dinoAIOf(ws *fakeWorkspace) *fakeDinoAI {
 	return extState(ws, "dinoai", func() *fakeDinoAI { return &fakeDinoAI{agents: map[string]*fakeAgent{}} })
 }
 
-// agents returns the provider's workspace's agents, for tests; call it inside api.do.
+// agents returns ws-1's agents; call it inside api.do.
 func (f *fakeAPI) agents() map[string]*fakeAgent {
 	return dinoAIOf(f.workspaces["ws-1"]).agents
 }
@@ -117,7 +110,6 @@ func (d *fakeDinoAI) settingsNode() map[string]any {
 	return map[string]any{"sqlQueryToolEnabled": d.sqlQueryToolEnabled}
 }
 
-// withoutNulls drops null fields, as the backend does before it reads an input.
 func withoutNulls(v any) any {
 	switch t := v.(type) {
 	case map[string]any:
@@ -144,7 +136,6 @@ func invalid(format string, args ...any) *fakeError {
 
 var fakeFromCode = &fakeError{client.CodeConflict, "This agent comes from `.dinoai/agents/` in the repository, and a sync from code would undo the change; change its YAML file instead."}
 
-// checkDefinition follows _check_definition and _check_icon_url.
 func checkDefinition(input map[string]any) *fakeError {
 	if name, _ := input["name"].(string); strings.TrimSpace(name) == "" {
 		return invalid("An agent name cannot be blank.")
@@ -174,7 +165,6 @@ func checkIconURL(input map[string]any) *fakeError {
 	return nil
 }
 
-// stored builds the definition Paradime would store for input, with squad's delegates.
 func stored(slug string, input map[string]any, squad []string) (*fakeAgent, *fakeError) {
 	if fakeEditorAgentSlugs[slug] || fakeReservedAgentSlugs[slug] {
 		return nil, invalid("the agent slug %q is reserved for a Paradime agent", slug)
@@ -246,7 +236,7 @@ func stored(slug string, input map[string]any, squad []string) (*fakeAgent, *fak
 	return a, nil
 }
 
-// applySquad follows apply_squad_to_spec: an agent with delegates gets invoke_agent.
+// applySquad gives an agent with delegates the invoke_agent tool.
 func applySquad(spec map[string]any, squad []string) {
 	tools, ok := spec["tools"].(map[string]any)
 	if len(squad) == 0 || !ok {
@@ -358,7 +348,6 @@ func (d *fakeDinoAI) delete(slug string) *fakeError {
 	return nil
 }
 
-// setGraph follows save_agent_graph with keep_code_squads.
 func (d *fakeDinoAI) setGraph(raw []any) *fakeError {
 	adjacency := map[string]map[string]bool{}
 	for slug, a := range d.agents {
@@ -412,8 +401,7 @@ func (d *fakeDinoAI) setGraph(raw []any) *fakeError {
 	return nil
 }
 
-// agentNode renders a as the API does: an environment that names no agent environment
-// reads null, and delegates that no longer exist are left out.
+// agentNode renders a as the API does: unknown environments read null, gone delegates are left out.
 func (f *fakeAPI) agentNode(d *fakeDinoAI, a *fakeAgent) map[string]any {
 	node := map[string]any{
 		"slug": a.Slug, "name": a.Name, "source": a.Source,

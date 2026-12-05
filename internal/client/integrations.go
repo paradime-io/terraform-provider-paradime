@@ -12,8 +12,6 @@ const (
 	IntegrationSyncing      = "SYNCING"
 )
 
-// integrationFields selects what WORKSPACE_INTEGRATION_FIELDS selects in the SDK
-// (paradime/apis/admin/integrations/types.py).
 const integrationFields = `
 	name
 	status
@@ -41,10 +39,8 @@ const integrationFields = `
 	}
 `
 
-// Integration is a credential-based integration of a workspace, such as Looker or
-// Fivetran. Settings holds its saved settings by GraphQL name; secrets are never returned:
-// a has<Secret> flag, or a hint, says whether each is saved. Settings is nil when the
-// integration is not connected.
+// Integration is a credential-based integration of a workspace, such as Looker. Secrets are
+// never returned; Settings is nil when the integration is not connected.
 type Integration struct {
 	// Name is the IntegrationName enum value, such as LOOKER or POWER_BI.
 	Name         string         `json:"name"`
@@ -59,8 +55,7 @@ func (i *Integration) Connected() bool {
 	return i.Status != IntegrationNotConnected
 }
 
-// ListIntegrations reads every credential-based integration of a workspace, connected or
-// not, ordered by name.
+// ListIntegrations reads every credential-based integration of a workspace, ordered by name.
 func (c *Client) ListIntegrations(ctx context.Context, workspaceUID string) ([]Integration, error) {
 	query := `
 		query adminIntegrations($workspaceUid: String, $first: Int, $after: String) {
@@ -94,8 +89,7 @@ func (c *Client) ListIntegrations(ctx context.Context, workspaceUID string) ([]I
 	})
 }
 
-// GetIntegration reads one integration by its IntegrationName, such as LOOKER; nil when the
-// API lists none by that name.
+// GetIntegration reads one integration by its IntegrationName, such as LOOKER; nil when there is none.
 func (c *Client) GetIntegration(ctx context.Context, workspaceUID, name string) (*Integration, error) {
 	integrations, err := c.ListIntegrations(ctx, workspaceUID)
 	if err != nil {
@@ -109,17 +103,13 @@ func (c *Client) GetIntegration(ctx context.Context, workspaceUID, name string) 
 	return nil, nil
 }
 
-// SetIntegration tests credentials, then saves them. Config holds exactly one
-// integration's settings, keyed by its field of IntegrationConfigInput: {"looker": {...}}.
-// A secret left out keeps the saved one, unless an endpoint setting, such as the host,
-// changes. Refused credentials are CONNECTION_TEST_FAILED and save nothing; credentials
-// equal to the saved ones are tested and not saved again.
+// SetIntegration tests credentials, then saves them. Config holds exactly one integration's
+// settings, keyed by its field of IntegrationConfigInput: {"looker": {...}}.
 func (c *Client) SetIntegration(ctx context.Context, workspaceUID string, config map[string]any) (*Integration, error) {
 	return c.mutateIntegration(ctx, workspaceUID, "setIntegration", map[string]any{"config": config})
 }
 
-// DisconnectIntegration clears an integration's credentials. Disconnecting it again is not
-// an error.
+// DisconnectIntegration clears an integration's credentials; disconnecting it again is not an error.
 func (c *Client) DisconnectIntegration(ctx context.Context, workspaceUID, name string) (*Integration, error) {
 	return c.mutateIntegration(ctx, workspaceUID, "disconnectIntegration", map[string]any{"name": name})
 }
@@ -130,8 +120,7 @@ type IntegrationTest struct {
 	TestedAt string `json:"testedAt"`
 }
 
-// TestIntegration tests credentials without saving them. Secrets left out are taken from
-// the saved ones. Refused credentials are CONNECTION_TEST_FAILED.
+// TestIntegration tests credentials without saving them; secrets left out are taken from the saved ones.
 func (c *Client) TestIntegration(ctx context.Context, workspaceUID string, config map[string]any) (*IntegrationTest, error) {
 	var data struct {
 		TestIntegration *IntegrationTest `json:"testIntegration"`

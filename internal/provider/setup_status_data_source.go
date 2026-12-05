@@ -14,7 +14,6 @@ import (
 
 var _ datasource.DataSourceWithConfigure = (*setupStatusDataSource)(nil)
 
-// NewSetupStatusDataSource builds the paradime_setup_status data source.
 func NewSetupStatusDataSource() datasource.DataSource { return &setupStatusDataSource{} }
 
 type setupStatusDataSource struct{ client *client.Client }

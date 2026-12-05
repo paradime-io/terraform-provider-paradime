@@ -53,16 +53,14 @@ func (b *ConsumptionBudget) WorkspaceUID() string {
 // BudgetTarget is what a budget caps: a scope and, for WORKSPACE, USER and AGENT, its key.
 type BudgetTarget struct {
 	Scope string
-	// WorkspaceUID is the target workspace for WORKSPACE. For USER, ALL_AGENTS and AGENT it
-	// is the workspace the request targets, as for other workspace-scoped requests: empty
-	// is the client's own. Not used for PLATFORM.
+	// WorkspaceUID is the target workspace for WORKSPACE, and the request's workspace for
+	// USER, ALL_AGENTS and AGENT (empty is the client's own).
 	WorkspaceUID string
 	UserUID      string
 	AgentSlug    string
 }
 
-// accountWide reports whether the target is named without X-Paradime-Workspace: PLATFORM
-// and WORKSPACE are, the others act on the workspace the request targets.
+// accountWide reports whether the target is named without X-Paradime-Workspace.
 func (t BudgetTarget) accountWide() bool {
 	return t.Scope == BudgetScopePlatform || t.Scope == BudgetScopeWorkspace
 }
@@ -94,8 +92,7 @@ func (t BudgetTarget) request(query string, variables map[string]any) Request {
 	return req
 }
 
-// matches reports whether b is the budget of t. workspaceUID is the uid t resolves to;
-// empty when not known, as for a workspace token's own workspace.
+// matches reports whether b is the budget of t; workspaceUID is empty when not known.
 func (t BudgetTarget) matches(b *ConsumptionBudget, workspaceUID string) bool {
 	if b.Scope != t.Scope {
 		return false
@@ -112,9 +109,8 @@ func (t BudgetTarget) matches(b *ConsumptionBudget, workspaceUID string) bool {
 	return true
 }
 
-// ListConsumptionBudgets reads the budgets of unit, of one workspace when workspaceUID is
-// set, else of every workspace the key reaches; only of scopes when not empty. The PLATFORM
-// budget is listed only for a company key granted every workspace of the company.
+// ListConsumptionBudgets reads the budgets of unit, of one workspace when workspaceUID is set,
+// else of every workspace the key reaches.
 func (c *Client) ListConsumptionBudgets(ctx context.Context, unit, workspaceUID string, scopes []string, accountWide bool) ([]ConsumptionBudget, error) {
 	query := `
 		query adminConsumptionBudgets($unit: ConsumptionUnit, $workspaceUid: String, $scopes: [ConsumptionBudgetScope!], $first: Int, $after: String) {
@@ -160,8 +156,6 @@ func (c *Client) GetConsumptionBudget(ctx context.Context, unit string, target B
 		workspaceUID = target.WorkspaceUID
 		budgets, err = c.ListConsumptionBudgets(ctx, unit, workspaceUID, []string{target.Scope}, true)
 	default:
-		// The workspace the request targets: named by the argument as well, so a company key
-		// lists only its budgets.
 		workspaceUID = c.Workspace(target.WorkspaceUID)
 		budgets, err = c.ListConsumptionBudgets(ctx, unit, workspaceUID, []string{target.Scope}, false)
 	}
@@ -176,8 +170,7 @@ func (c *Client) GetConsumptionBudget(ctx context.Context, unit string, target B
 	return nil, nil
 }
 
-// SetConsumptionBudget creates or replaces the monthly budget of a target. Sending the same
-// budget again changes nothing.
+// SetConsumptionBudget creates or replaces the monthly budget of a target.
 func (c *Client) SetConsumptionBudget(ctx context.Context, unit string, target BudgetTarget, monthlyAllowance int64) (*ConsumptionBudget, error) {
 	input, err := c.budgetInput(unit, target)
 	if err != nil {
@@ -187,8 +180,7 @@ func (c *Client) SetConsumptionBudget(ctx context.Context, unit string, target B
 	return c.mutateBudget(ctx, target, "setConsumptionBudget", input)
 }
 
-// DeleteConsumptionBudget deletes the budget of a target, which is then unlimited. Deleting
-// it again is not an error.
+// DeleteConsumptionBudget deletes the budget of a target; deleting it again is not an error.
 func (c *Client) DeleteConsumptionBudget(ctx context.Context, unit string, target BudgetTarget) error {
 	input, err := c.budgetInput(unit, target)
 	if err != nil {

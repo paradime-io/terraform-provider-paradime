@@ -29,7 +29,6 @@ var (
 	_ resource.ResourceWithImportState = (*alertNotificationsResource)(nil)
 )
 
-// NewAlertNotificationsResource builds the paradime_alert_notifications resource.
 func NewAlertNotificationsResource() resource.Resource {
 	return &alertNotificationsResource{}
 }
@@ -163,7 +162,6 @@ func (r *alertNotificationsResource) Delete(ctx context.Context, req resource.De
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Reset to Paradime's defaults: nobody is notified.
 	off := false
 	_, err := r.client.SetAlertNotifications(ctx, state.WorkspaceUID.ValueString(), client.SetAlertNotificationsInput{
 		Category: client.AlertCategoryBoltSystem,
@@ -175,7 +173,6 @@ func (r *alertNotificationsResource) Delete(ctx context.Context, req resource.De
 	}
 }
 
-// set sends m's destinations and reads back what Paradime saved.
 func (r *alertNotificationsResource) set(ctx context.Context, m *alertNotificationsModel, diags *diag.Diagnostics) {
 	var channels, users []string
 	diags.Append(m.SlackChannelIDs.ElementsAs(ctx, &channels, false)...)
@@ -198,14 +195,12 @@ func (r *alertNotificationsResource) set(ctx context.Context, m *alertNotificati
 	diags.Append(m.fromAPI(ctx, notifications)...)
 }
 
-// ImportState takes the workspace's uid.
 func (r *alertNotificationsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	if req.ID == "" || strings.Contains(req.ID, "/") {
 		resp.Diagnostics.AddError("Invalid import ID", fmt.Sprintf("Expected the workspace's uid, got %q.", req.ID))
 		return
 	}
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
-	// workspace_uid is left out for the provider's own workspace, as in its configuration.
 	own, err := workspaceUIDOf(ctx, r.client, "")
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the provider's workspace", err)
@@ -237,7 +232,6 @@ func nonNilStrings(list []string) []string {
 	return list
 }
 
-// workspaceUIDOf returns uid, or, when empty, the uid of the provider's workspace.
 func workspaceUIDOf(ctx context.Context, c *client.Client, uid string) (string, error) {
 	if uid = c.Workspace(uid); uid != "" {
 		return uid, nil
@@ -252,8 +246,7 @@ func workspaceUIDOf(ctx context.Context, c *client.Client, uid string) (string, 
 	return ws.UID, nil
 }
 
-// slackID refuses a Slack id Paradime would store differently: Paradime keeps channel and
-// user ids in one list, and reads an id starting with U or W back as a user's.
+// slackID exists because Paradime keeps both kinds in one list and reads U or W ids back as users.
 type slackID struct{ user bool }
 
 func (v slackID) Description(context.Context) string {

@@ -32,7 +32,6 @@ func TestBoltScheduleInputLeavesOutUnsetFields(t *testing.T) {
 	if input["slug"] != "s" {
 		t.Errorf("slug = %v", input["slug"])
 	}
-	// Leaving out suspended keeps it; null would be refused for the booleans.
 	for _, name := range []string{"suspended", "timezone", "gitBranch", "ownerEmail", "description", "triggerOnWebhook"} {
 		if _, ok := schedule[name]; ok {
 			t.Errorf("%s sent, want left out", name)

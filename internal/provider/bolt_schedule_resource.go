@@ -37,7 +37,6 @@ var (
 	singleLineText = regexp.MustCompile(`^[^\r\n]+$`)
 )
 
-// NewBoltScheduleResource builds the paradime_bolt_schedule resource.
 func NewBoltScheduleResource() resource.Resource {
 	return &boltScheduleResource{}
 }
@@ -218,8 +217,7 @@ func (r *boltScheduleResource) Configure(_ context.Context, req resource.Configu
 	r.client = clientFrom(req.ProviderData, &resp.Diagnostics)
 }
 
-// input builds the API input from the plan; suspended is sent only when it changes, as
-// leaving it out keeps its value.
+// input sends suspended only when it changes: leaving it out keeps its value.
 func (m *boltScheduleResourceModel) input(ctx context.Context, prior *boltScheduleResourceModel) (client.BoltScheduleInput, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	in := client.BoltScheduleInput{
@@ -275,7 +273,6 @@ func (r *boltScheduleResource) Create(ctx context.Context, req resource.CreateRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// conflictHint explains a CONFLICT from creating a schedule with slug.
 func (r *boltScheduleResource) conflictHint(ctx context.Context, ws, slug string, err error) error {
 	existing, getErr := r.client.GetBoltSchedule(ctx, ws, slug)
 	switch {
@@ -304,7 +301,7 @@ func (r *boltScheduleResource) Read(ctx context.Context, req resource.ReadReques
 		return
 	}
 	if schedule == nil {
-		// Right after an import, only the slug is set: say why the schedule can't be found.
+		// Name is null only right after an import.
 		if state.Name.IsNull() {
 			resp.Diagnostics.AddError("Bolt schedule not found",
 				fmt.Sprintf("The workspace has no schedule created in the UI or through the API with the slug %q. "+
@@ -355,7 +352,6 @@ func (r *boltScheduleResource) Delete(ctx context.Context, req resource.DeleteRe
 	switch {
 	case err == nil || client.IsNotFound(err):
 	case client.HasCode(err, client.CodeConflict):
-		// Paradime refuses to delete a schedule defined in YAML.
 		resp.Diagnostics.AddWarning("The Bolt schedule was not deleted",
 			fmt.Sprintf("%s\n\n%q is a schedule defined in the repository's paradime_schedules.yml. It was removed from the Terraform state "+
 				"and stays in Paradime; remove it from the repository to delete it.", err, slug))
@@ -364,8 +360,6 @@ func (r *boltScheduleResource) Delete(ctx context.Context, req resource.DeleteRe
 	}
 }
 
-// ImportState takes the schedule's slug, or `<workspace_uid>/<slug>` for a company token
-// managing another workspace than the provider's.
 func (r *boltScheduleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	workspaceUID, slug, found := strings.Cut(req.ID, "/")
 	if !found {
@@ -382,8 +376,7 @@ func (r *boltScheduleResource) ImportState(ctx context.Context, req resource.Imp
 	}
 }
 
-// fromAPI copies what the API returned into m, keeping trigger_after, which the API doesn't
-// return.
+// fromAPI keeps m's trigger_after: the API doesn't return it.
 func (m *boltScheduleResourceModel) fromAPI(ctx context.Context, s *client.BoltSchedule) diag.Diagnostics {
 	m.ID = types.StringValue(s.Slug)
 	m.Slug = types.StringValue(s.Slug)

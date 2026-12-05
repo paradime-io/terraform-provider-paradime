@@ -10,8 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// accBoltConnection gives the new workspace's default Bolt environment a DuckDB connection:
-// Paradime refuses dbt commands in a workspace with none.
 const accBoltConnection = `
 resource "paradime_warehouse_connection" "bolt" {
   workspace_uid    = paradime_workspace.acc.id
@@ -24,7 +22,6 @@ resource "paradime_warehouse_connection" "bolt" {
 }
 `
 
-// accSchedule declares paradime_bolt_schedule.<name> in the new workspace.
 func accSchedule(name, slug, body string) string {
 	return fmt.Sprintf(`
 resource "paradime_bolt_schedule" %q {
@@ -48,9 +45,6 @@ resource "paradime_bolt_trigger_url" "ci" {
 `
 }
 
-// TestAccBoltSchedule creates, changes, imports and replaces a schedule, its Trigger URL
-// and a schedule it runs after, in a new workspace with no git repository: Paradime saves
-// API schedules without one.
 func TestAccBoltSchedule(t *testing.T) {
 	ws := accName("bolt")
 	const (
@@ -133,7 +127,6 @@ data "paradime_bolt_schedules" "all" {
 				),
 			},
 			{
-				// Change the schedule in place, pause the Trigger URL and rotate its secret.
 				Config: accWorkspace(ws) + accBoltConnection + parent + daily("daily", second) + accTriggerURL(`
   paused = true
   rotate_when_changed = {
@@ -178,7 +171,6 @@ data "paradime_bolt_schedules" "all" {
 				ImportStateVerifyIgnore: []string{"secret", "rotate_when_changed"},
 			},
 			{
-				// Resume the Trigger URL, and leave suspended out: the schedule stays paused.
 				Config: accWorkspace(ws) + accBoltConnection + parent + daily("daily", `
   name               = "Daily (renamed)"
   schedule           = "OFF"
@@ -195,7 +187,6 @@ data "paradime_bolt_schedules" "all" {
 				),
 			},
 			{
-				// A new slug is a new schedule, and so a new Trigger URL.
 				Config: accWorkspace(ws) + accBoltConnection + parent + daily("daily-v2", second) + accTriggerURL(""),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
@@ -206,7 +197,6 @@ data "paradime_bolt_schedules" "all" {
 				Check: resource.TestCheckResourceAttr(schedule, "id", "daily-v2"),
 			},
 			{
-				// Paradime never reuses a deleted schedule's slug.
 				Config: accWorkspace(ws) + accBoltConnection + parent + daily("daily-v2", second) + accTriggerURL("") +
 					accSchedule("reused", "daily", `
   name     = "Reused"
@@ -216,8 +206,6 @@ data "paradime_bolt_schedules" "all" {
 				ExpectError: regexp.MustCompile(`(?s)CONFLICT: A deleted schedule had slug 'daily'.*never reuses the slug`),
 			},
 			{
-				// A Trigger URL name is unique among the schedule's: the error says how to
-				// import the one that has it.
 				Config: accWorkspace(ws) + accBoltConnection + parent + daily("daily-v2", second) + accTriggerURL("") + `
 resource "paradime_bolt_trigger_url" "twin" {
   workspace_uid = paradime_workspace.acc.id
@@ -232,9 +220,6 @@ resource "paradime_bolt_trigger_url" "twin" {
 	})
 }
 
-// TestAccBoltScheduleErrors checks what Paradime refuses: dbt commands in a workspace with no
-// warehouse connection, an environment the workspace doesn't have, and a schedule set up
-// differently under a slug in use.
 func TestAccBoltScheduleErrors(t *testing.T) {
 	ws := accName("bolt-err")
 	noConnection := `

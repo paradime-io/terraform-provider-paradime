@@ -5,8 +5,7 @@ import (
 	"fmt"
 )
 
-// TriggerOnEvents are the outcomes of a schedule's run that can start another schedule
-// (VALID_ON_EVENTS in the backend's core/schedule/scheduler.py).
+// TriggerOnEvents are the outcomes of a schedule's run that can start another schedule.
 var TriggerOnEvents = []string{"failed", "passed", "sla"}
 
 // ScheduleOff is the cron value of a schedule with no time-based runs.
@@ -18,7 +17,6 @@ const ScheduleNameMaxLength = 128
 // TriggerURLNameMaxLength is the longest Trigger URL name.
 const TriggerURLNameMaxLength = 100
 
-// boltScheduleFields selects what BOLT_SCHEDULE_DEFINITION_FIELDS selects in the SDK.
 const boltScheduleFields = `
 	slug
 	name
@@ -38,7 +36,7 @@ const boltScheduleFields = `
 
 var boltScheduleLinks = []string{"environment"}
 
-// BoltSchedule is a Bolt schedule created in the UI or through the API, as stored.
+// BoltSchedule is a Bolt schedule created in the UI or through the API.
 type BoltSchedule struct {
 	Slug     string  `json:"slug"`
 	Name     string  `json:"name"`
@@ -57,8 +55,7 @@ type BoltSchedule struct {
 	UpdatedAt        *string  `json:"updatedAt"`
 }
 
-// ListBoltSchedules reads a workspace's schedules created in the UI or through the API, by
-// slug. Schedules defined in YAML are not listed.
+// ListBoltSchedules reads a workspace's UI and API schedules; YAML schedules are not listed.
 func (c *Client) ListBoltSchedules(ctx context.Context, workspaceUID string) ([]BoltSchedule, error) {
 	query := `
 		query adminBoltSchedules($workspaceUid: String, $first: Int, $after: String) {
@@ -93,8 +90,7 @@ func (c *Client) ListBoltSchedules(ctx context.Context, workspaceUID string) ([]
 	})
 }
 
-// GetBoltSchedule finds a schedule created in the UI or through the API by slug; nil when
-// the workspace has none, which is also the case for a schedule defined in YAML.
+// GetBoltSchedule finds a UI or API schedule by slug; nil when there is none or it is defined in YAML.
 func (c *Client) GetBoltSchedule(ctx context.Context, workspaceUID, slug string) (*BoltSchedule, error) {
 	schedules, err := c.ListBoltSchedules(ctx, workspaceUID)
 	if err != nil {
@@ -114,8 +110,8 @@ type ScheduleTrigger struct {
 	On           []string
 }
 
-// BoltScheduleInput is a schedule's settings. A nil field is left out: on create it takes
-// Paradime's default; on update it is cleared, except Suspended, which keeps its value.
+// BoltScheduleInput is a schedule's settings. A nil field takes the default on create and is
+// cleared on update, except Suspended, which keeps its value.
 type BoltScheduleInput struct {
 	Name             string
 	Schedule         string
@@ -176,9 +172,8 @@ func (in BoltScheduleInput) body() map[string]any {
 	return body
 }
 
-// CreateBoltSchedule creates a schedule and deploys it. With a slug, creating it again with
-// the same settings returns the same schedule; with other settings, or a slug a YAML
-// schedule or a deleted schedule had, it is a CONFLICT. Without one, Paradime mints one.
+// CreateBoltSchedule creates and deploys a schedule; Paradime mints the slug when nil. A slug
+// in use with other settings, or used before, is a CONFLICT.
 func (c *Client) CreateBoltSchedule(ctx context.Context, workspaceUID string, slug *string, input BoltScheduleInput) (*BoltSchedule, error) {
 	body := map[string]any{"schedule": input.body()}
 	if slug != nil {
@@ -187,8 +182,7 @@ func (c *Client) CreateBoltSchedule(ctx context.Context, workspaceUID string, sl
 	return c.mutateBoltSchedule(ctx, workspaceUID, "createBoltScheduleDefinition", body)
 }
 
-// UpdateBoltSchedule replaces a schedule's settings and redeploys it. A schedule defined in
-// YAML is a CONFLICT.
+// UpdateBoltSchedule replaces a schedule's settings and redeploys it; a YAML schedule is a CONFLICT.
 func (c *Client) UpdateBoltSchedule(ctx context.Context, workspaceUID, slug string, input BoltScheduleInput) (*BoltSchedule, error) {
 	return c.mutateBoltSchedule(ctx, workspaceUID, "updateBoltScheduleDefinition", map[string]any{
 		"slug":     slug,
@@ -196,8 +190,7 @@ func (c *Client) UpdateBoltSchedule(ctx context.Context, workspaceUID, slug stri
 	})
 }
 
-// DeleteBoltSchedule deletes a schedule. Deleting it again is not an error; a schedule
-// defined in YAML is a CONFLICT. Its slug is never given out again.
+// DeleteBoltSchedule deletes a schedule; deleting it again is not an error.
 func (c *Client) DeleteBoltSchedule(ctx context.Context, workspaceUID, slug string) error {
 	var data struct {
 		DeleteBoltScheduleDefinition *struct {
@@ -239,7 +232,6 @@ func (c *Client) mutateBoltSchedule(ctx context.Context, workspaceUID, mutation 
 	return data[mutation].Schedule, nil
 }
 
-// triggerURLFields selects what TRIGGER_URL_FIELDS selects in the SDK.
 const triggerURLFields = `
 	publicId
 	name
@@ -260,8 +252,8 @@ type TriggerURL struct {
 	Name      string  `json:"name"`
 	IsEnabled *bool   `json:"isEnabled"`
 	URL       *string `json:"url"`
-	// Schedule is null when the schedule no longer exists. The mutations other than
-	// createTriggerUrl return it null too: read the URL from a list for it.
+	// Schedule is null when the schedule no longer exists, and in mutation results other
+	// than createTriggerUrl.
 	Schedule        *Link   `json:"schedule"`
 	CreatedAt       *string `json:"createdAt"`
 	LastEventAt     *string `json:"lastEventAt"`
@@ -269,8 +261,7 @@ type TriggerURL struct {
 	SecretUpdatedAt *string `json:"secretUpdatedAt"`
 }
 
-// ListTriggerURLs reads a schedule's Trigger URLs, oldest first. They stay listed after the
-// schedule is deleted.
+// ListTriggerURLs reads a schedule's Trigger URLs, oldest first.
 func (c *Client) ListTriggerURLs(ctx context.Context, workspaceUID, scheduleSlug string) ([]TriggerURL, error) {
 	query := `
 		query adminTriggerUrls($workspaceUid: String, $scheduleSlug: String!, $first: Int, $after: String) {
@@ -320,8 +311,7 @@ func (c *Client) GetTriggerURL(ctx context.Context, workspaceUID, scheduleSlug, 
 	return nil, nil
 }
 
-// CreateTriggerURL creates a Trigger URL for a schedule and returns its secret, which is
-// shown only now. A name the schedule's URLs already use is a CONFLICT.
+// CreateTriggerURL creates a Trigger URL for a schedule and returns its one-time secret.
 func (c *Client) CreateTriggerURL(ctx context.Context, workspaceUID, scheduleSlug, name string) (*TriggerURL, string, error) {
 	return c.mutateTriggerURLWithSecret(ctx, workspaceUID, "createTriggerUrl", map[string]any{
 		"scheduleSlug": scheduleSlug,
@@ -329,13 +319,12 @@ func (c *Client) CreateTriggerURL(ctx context.Context, workspaceUID, scheduleSlu
 	})
 }
 
-// RotateTriggerURLSecret gives a Trigger URL a new secret and returns it; the old one stops
-// working now.
+// RotateTriggerURLSecret gives a Trigger URL a new secret and returns it.
 func (c *Client) RotateTriggerURLSecret(ctx context.Context, workspaceUID, publicID string) (*TriggerURL, string, error) {
 	return c.mutateTriggerURLWithSecret(ctx, workspaceUID, "rotateTriggerUrlSecret", map[string]any{"publicId": publicID})
 }
 
-// PauseTriggerURL pauses a Trigger URL: a request to it starts no run.
+// PauseTriggerURL pauses a Trigger URL so that requests to it start no run.
 func (c *Client) PauseTriggerURL(ctx context.Context, workspaceUID, publicID string) (*TriggerURL, error) {
 	return c.mutateTriggerURL(ctx, workspaceUID, "pauseTriggerUrl", publicID)
 }
@@ -345,7 +334,7 @@ func (c *Client) ResumeTriggerURL(ctx context.Context, workspaceUID, publicID st
 	return c.mutateTriggerURL(ctx, workspaceUID, "resumeTriggerUrl", publicID)
 }
 
-// DeleteTriggerURL deletes a Trigger URL. Deleting it again is not an error.
+// DeleteTriggerURL deletes a Trigger URL; deleting it again is not an error.
 func (c *Client) DeleteTriggerURL(ctx context.Context, workspaceUID, publicID string) error {
 	var data struct {
 		DeleteTriggerURL *struct {

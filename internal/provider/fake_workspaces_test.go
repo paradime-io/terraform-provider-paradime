@@ -8,10 +8,6 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's workspaces and warehouse connections. Their rules follow
-// business_logic/external_api/admin/workspaces.py and warehouse_connections.py in the
-// backend.
-
 type fakeWorkspace struct {
 	UID, Name, DbtVersion string
 	PartialParsing        bool
@@ -22,22 +18,15 @@ type fakeWorkspace struct {
 	environments map[string]*fakeEnvironment
 	deleted      map[string]*fakeEnvironment
 	connections  map[string]*fakeConnection
-	// ext holds the state of other parts of the API, by a key each part picks.
-	ext map[string]any
+	ext          map[string]any
 }
 
-// Extension point for the parts of the fake added in their own files: register a handler
-// from an init function. A handler answers the operations it knows, with handled true, and
-// leaves the rest.
+// Handlers the other parts of the fake register from init functions.
 var (
-	// fakeAccountHandlers run before a workspace is picked, for account-wide operations;
-	// header is the X-Paradime-Workspace header.
-	fakeAccountHandlers []func(f *fakeAPI, op, header string, variables map[string]any) (data any, ferr *fakeError, handled bool)
-	// fakeWorkspaceHandlers run for the workspace in X-Paradime-Workspace (ws-1 when absent).
+	fakeAccountHandlers   []func(f *fakeAPI, op, header string, variables map[string]any) (data any, ferr *fakeError, handled bool)
 	fakeWorkspaceHandlers []func(f *fakeAPI, ws *fakeWorkspace, op string, variables map[string]any) (data any, ferr *fakeError, handled bool)
 )
 
-// extState returns ws's state under key, creating it with create the first time.
 func extState[T any](ws *fakeWorkspace, key string, create func() T) T {
 	if ws.ext == nil {
 		ws.ext = map[string]any{}
@@ -55,8 +44,7 @@ type fakeConnection struct {
 	Name, TargetName                     *string
 	Threads                              *int64
 	IsDefault                            bool
-	// Adapter is the input field of the warehouse, such as "duckdb"; Settings its
-	// non-secret settings and Secrets its secrets, by GraphQL name.
+	// Adapter is the warehouse's input field, such as "duckdb"; Settings and Secrets are keyed by GraphQL name.
 	Adapter  string
 	Settings map[string]any
 	Secrets  map[string]string
@@ -77,7 +65,6 @@ func (f *fakeAPI) workspaceNode(ws *fakeWorkspace) map[string]any {
 	}
 }
 
-// handleAccount answers the workspace operations; handled is false for any other.
 func (f *fakeAPI) handleAccount(op, header string, variables map[string]any) (data any, ferr *fakeError, handled bool) {
 	input, _ := variables["input"].(map[string]any)
 	switch op {
@@ -131,7 +118,6 @@ func (f *fakeAPI) handleAccount(op, header string, variables map[string]any) (da
 	return nil, nil, false
 }
 
-// workspaceUIDs lists the active workspaces, in order.
 func (f *fakeAPI) workspaceUIDs() []string {
 	var uids []string
 	for uid, ws := range f.workspaces {
@@ -172,7 +158,6 @@ func (f *fakeAPI) createWorkspace(input map[string]any) (*fakeWorkspace, *fakeEr
 	}
 	f.nextUID++
 	uid := fmt.Sprintf("ws-new-%d", f.nextUID)
-	// A new workspace gets a default Bolt and agent environment with generated slugs.
 	bolt, agent := fmt.Sprintf("bolt-%d", f.nextUID), fmt.Sprintf("agent-%d", f.nextUID)
 	ws := &fakeWorkspace{
 		UID: uid, Name: name, DbtVersion: version,
@@ -240,8 +225,6 @@ var fakeSettingsTypes = map[string]string{
 
 func connectionKey(scope, env, id string) string { return scope + "/" + env + "/" + id }
 
-// handleConnections answers the warehouse connection operations; handled is false for any
-// other.
 func (f *fakeAPI) handleConnections(op string, variables map[string]any) (data any, ferr *fakeError, handled bool) {
 	input, _ := variables["input"].(map[string]any)
 	var conn *fakeConnection
@@ -312,7 +295,6 @@ func (f *fakeAPI) siblings(c *fakeConnection) int {
 	return n
 }
 
-// connectionKeyOf resolves the connection key of input, as the backend's _environment_slug.
 func (f *fakeAPI) connectionKeyOf(input map[string]any) (string, *fakeError) {
 	scope, _ := input["scope"].(string)
 	env, _ := input["environmentSlug"].(string)
@@ -373,7 +355,6 @@ func (f *fakeAPI) saveConnection(input map[string]any, create bool) (*fakeConnec
 	if !create && existing == nil {
 		return nil, &fakeError{client.CodeNotFound, "No such connection."}
 	}
-	// Paradime tests the connection, except a DEVELOPMENT_SHARED one.
 	if scope != client.ScopeDevelopmentShared {
 		for _, v := range raw {
 			if strings.Contains(fmt.Sprint(v), "unreachable") {
@@ -477,5 +458,4 @@ func (f *fakeAPI) addWorkspace(uid string) {
 	})
 }
 
-// Used by the parts of the fake that register handlers.
 var _ = extState[map[string]any]

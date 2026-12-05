@@ -52,8 +52,7 @@ func (e *APIError) Error() string {
 	return b.String()
 }
 
-// ConnectionError is returned when the API can't be reached. Its message names the
-// endpoint with the company token replaced by ***.
+// ConnectionError is returned when the API can't be reached. Its message redacts the company token.
 type ConnectionError struct {
 	Message string
 	cause   error
@@ -61,8 +60,7 @@ type ConnectionError struct {
 
 func (e *ConnectionError) Error() string { return e.Message }
 
-// Unwrap returns the underlying error, so context cancellation can be detected. Its own
-// message may name the company token: print this error, not the cause.
+// Unwrap returns the underlying error, whose message may name the company token.
 func (e *ConnectionError) Unwrap() error { return e.cause }
 
 // HasCode reports whether err is an APIError with code.
@@ -130,7 +128,6 @@ func parseRetryAfter(value any) *time.Duration {
 	return &d
 }
 
-// companyTokenPath matches the company token a company endpoint carries in its path.
 var companyTokenPath = regexp.MustCompile(`(/api/v\d+/)([^/?#]+)`)
 
 // RedactEndpoint replaces the company token in an endpoint's path with ***.

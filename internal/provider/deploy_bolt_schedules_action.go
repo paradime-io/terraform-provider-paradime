@@ -23,10 +23,8 @@ var (
 // Paradime fails a deploy job after 15 minutes.
 const deployDefaultTimeout = 20 * time.Minute
 
-// deployPollInterval is how often the action reads the deploy job.
 var deployPollInterval = 5 * time.Second
 
-// NewDeployBoltSchedulesAction builds the paradime_deploy_bolt_schedules action.
 func NewDeployBoltSchedulesAction() action.Action {
 	return &deployBoltSchedulesAction{}
 }
@@ -135,7 +133,6 @@ func (a *deployBoltSchedulesAction) Invoke(ctx context.Context, req action.Invok
 	}
 }
 
-// durationValidator checks that a string is a positive Go duration, such as 30m.
 type durationValidator struct{}
 
 func (durationValidator) Description(context.Context) string {

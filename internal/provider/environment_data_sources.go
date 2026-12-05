@@ -15,7 +15,6 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// environmentAttributes are the attributes the environment data sources read.
 func environmentAttributes() map[string]schema.Attribute {
 	return map[string]schema.Attribute{
 		"slug":                     schema.StringAttribute{Computed: true, MarkdownDescription: "The environment's slug."},
@@ -70,11 +69,8 @@ func environmentObject(env client.Environment) (types.Object, diag.Diagnostics) 
 	})
 }
 
-// paradime_environment
-
 var _ datasource.DataSourceWithConfigure = (*environmentDataSource)(nil)
 
-// NewEnvironmentDataSource builds the paradime_environment data source.
 func NewEnvironmentDataSource() datasource.DataSource { return &environmentDataSource{} }
 
 type environmentDataSource struct{ client *client.Client }
@@ -131,11 +127,8 @@ func (d *environmentDataSource) Read(ctx context.Context, req datasource.ReadReq
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, pathRoot("workspace_uid"), workspaceUID)...)
 }
 
-// paradime_environments
-
 var _ datasource.DataSourceWithConfigure = (*environmentsDataSource)(nil)
 
-// NewEnvironmentsDataSource builds the paradime_environments data source.
 func NewEnvironmentsDataSource() datasource.DataSource { return &environmentsDataSource{} }
 
 type environmentsDataSource struct{ client *client.Client }

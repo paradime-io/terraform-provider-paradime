@@ -18,12 +18,6 @@ var testProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"paradime": providerserver.NewProtocol6WithError(New("test")()),
 }
 
-// These tests run the real Terraform binary against the fake API, whose rules follow the
-// backend's. They need no credentials; set TF_ACC_TERRAFORM_PATH to use a local Terraform
-// instead of downloading one. After each apply, the test framework also checks that a new
-// plan is empty, so a value that reads back differently from how it was planned fails.
-
-// slugs lists the fake's environments, sorted.
 func (f *fakeAPI) slugs() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -35,7 +29,6 @@ func (f *fakeAPI) slugs() []string {
 	return slugs
 }
 
-// expectOnly checks, after destroy, that only these environments are left.
 func (f *fakeAPI) expectOnly(t *testing.T, want ...string) func(*terraform.State) error {
 	return func(*terraform.State) error {
 		if got := strings.Join(f.slugs(), ","); got != strings.Join(want, ",") {
@@ -78,7 +71,6 @@ resource "paradime_environment" "staging" {
 				),
 			},
 			{
-				// Removing branch and dbt_version falls back to the workspace's.
 				Config: staging(`name = "Pre-prod"`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
@@ -98,7 +90,6 @@ resource "paradime_environment" "staging" {
 				ImportStateVerify: true,
 			},
 			{
-				// Someone sets a branch in the UI: Terraform sets it back to the workspace's.
 				PreConfig: func() {
 					api.do(func() {
 						branch := "hotfix"
@@ -114,7 +105,6 @@ resource "paradime_environment" "staging" {
 				Check: resource.TestCheckNoResourceAttr("paradime_environment.staging", "branch"),
 			},
 			{
-				// Changing the slug replaces the environment.
 				Config: api.providerConfig() + `
 resource "paradime_environment" "staging" {
   slug = "pre-prod"
@@ -156,8 +146,6 @@ resource "paradime_environment" "agent" {
 		CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
 		Steps: []resource.TestStep{
 			{
-				// Left out, Paradime points a new agent environment at the default Bolt
-				// environment, and the next plan is empty.
 				Config: agent(""),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_environment", "production"),
@@ -172,7 +160,6 @@ resource "paradime_environment" "agent" {
 				),
 			},
 			{
-				// Removing it from the configuration keeps the current target.
 				Config: agent(""),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
@@ -180,7 +167,6 @@ resource "paradime_environment" "agent" {
 				Check: resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_schedule", "nightly"),
 			},
 			{
-				// Back to an environment, created in the same apply.
 				Config: agent(`defer_to_environment = paradime_environment.ci.slug`) + `
 resource "paradime_environment" "ci" {
   slug = "ci"
@@ -199,7 +185,6 @@ resource "paradime_environment" "ci" {
 				),
 			},
 			{
-				// Someone deletes the agent environment in the UI: Terraform creates it again.
 				PreConfig: func() { api.do(func() { delete(api.environments, "review") }) },
 				Config: agent(`defer_to_environment = paradime_environment.ci.slug`) + `
 resource "paradime_environment" "ci" {
@@ -221,13 +206,10 @@ resource "paradime_environment" "ci" {
 				Check: resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_environment", "ci"),
 			},
 			{
-				// Point the agent elsewhere and remove its old target in one apply: with
-				// create_before_destroy, Terraform updates the agent before deleting ci.
 				Config: agent(`defer_to_schedule = "nightly"`),
 				Check:  resource.TestCheckResourceAttr("paradime_environment.agent", "defer_to_schedule", "nightly"),
 			},
 			{
-				// A target that doesn't exist is the API's NOT_FOUND.
 				Config:      agent(`defer_to_schedule = "weekly"`),
 				ExpectError: regexp.MustCompile(`no Bolt schedule with slug\s+"weekly"`),
 			},
@@ -266,21 +248,19 @@ resource "paradime_environment" "staging" {
 
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// Destroying the production environment only removes it from the state.
+		// Destroying production only removes it from the state.
 		CheckDestroy: api.expectOnly(t, "dinoai", "production"),
 		Steps: []resource.TestStep{
 			{
 				Config: config(true),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_environment.staging", "is_default", "true"),
-					// Read again after staging took the default.
+					// production read is_default before staging took it.
 					resource.TestCheckResourceAttr("paradime_environment.production", "is_default", "true"),
 				),
-				// production read is_default before staging took it: the refresh shows it.
 				ExpectNonEmptyPlan: false,
 			},
 			{
-				// Someone moves the default in the UI: Terraform moves it back.
 				PreConfig: func() {
 					api.do(func() {
 						api.environments["staging"].IsDefault = false
@@ -291,7 +271,7 @@ resource "paradime_environment" "staging" {
 				Check:  resource.TestCheckResourceAttr("paradime_environment.staging", "is_default", "true"),
 			},
 			{
-				// The default can't be deleted: it leaves the state, with a warning, and stays.
+				// Paradime can't delete the default: it leaves the state and stays.
 				PreConfig: func() { shortDeferWait(t, 300*time.Millisecond) },
 				Config: api.providerConfig() + `
 resource "paradime_environment" "production" {
@@ -315,7 +295,6 @@ resource "paradime_environment" "production" {
 				),
 			},
 			{
-				// Import it again.
 				Config: config(true) + `
 import {
   to = paradime_environment.staging
@@ -324,12 +303,10 @@ import {
 `,
 			},
 			{
-				// Moving the default to production first lets staging go.
 				Config: config(false),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_environment.production", "is_default", "true"),
-					// staging's state says true until the next refresh: it had no change to
-					// apply, so Terraform did not read it again. Paradime has it right.
+					// staging's state says true until the next refresh; Paradime has it right.
 					func(*terraform.State) error {
 						var got bool
 						api.do(func() { got = api.environments["staging"].IsDefault })
@@ -352,7 +329,6 @@ func TestProductionEnvironment(t *testing.T) {
 		CheckDestroy:             api.expectOnly(t, "dinoai", "production"),
 		Steps: []resource.TestStep{
 			{
-				// It can't be created: the error says to import it, before any API call.
 				Config: api.providerConfig() + `
 resource "paradime_environment" "production" {
   slug = "production"
@@ -363,7 +339,6 @@ resource "paradime_environment" "production" {
 				ExpectError: regexp.MustCompile(`Import it to manage it`),
 			},
 			{
-				// Import it and change it.
 				Config: api.providerConfig() + `
 import {
   to = paradime_environment.production
@@ -413,7 +388,7 @@ resource "paradime_environment" "staging" {
 				ExpectError: regexp.MustCompile(`(?s)CONFLICT.*import it`),
 			},
 			{
-				// The same settings adopt it: Paradime returns the existing environment.
+				// With the same settings, Paradime returns the existing environment.
 				Config: api.providerConfig() + `
 resource "paradime_environment" "staging" {
   slug = "staging"
@@ -591,7 +566,6 @@ resource "paradime_environment" "ci" {
 		Steps: []resource.TestStep{
 			{Config: ci},
 			{
-				// An agent made in the UI defers to it: the delete waits, then says why.
 				PreConfig: func() {
 					api.do(func() {
 						api.environments["ui-agent"] = &fakeEnvironment{Slug: "ui-agent", Type: "AGENT", Name: "UI agent", DeferEnvironment: "ci"}
@@ -628,16 +602,12 @@ resource "paradime_environment" "ci" {
 }
 `
 
-// shortDeferWait makes delete give up waiting for agents quickly, for one test.
 func shortDeferWait(t *testing.T, timeout time.Duration) {
 	oldTimeout, oldInterval := deferWaitTimeout, deferPollInterval
 	deferWaitTimeout, deferPollInterval = timeout, 50*time.Millisecond
 	t.Cleanup(func() { deferWaitTimeout, deferPollInterval = oldTimeout, oldInterval })
 }
 
-// TestRemovingADeferTargetWithoutCreateBeforeDestroy shows why the docs ask for
-// create_before_destroy: without it, Terraform deletes the Bolt environment before it
-// updates the agent that referenced it. Paradime refuses, and the error says what to do.
 func TestRemovingADeferTargetWithoutCreateBeforeDestroy(t *testing.T) {
 	shortDeferWait(t, 300*time.Millisecond)
 	api := newFakeAPI(t)
@@ -652,7 +622,6 @@ func TestRemovingADeferTargetWithoutCreateBeforeDestroy(t *testing.T) {
 				ExpectError: regexp.MustCompile(`(?s)Agent environments\s+"review"\s+still\s+defer.*create_before_destroy`),
 			},
 			{
-				// The two-step way works: point the agent elsewhere, then remove ci.
 				Config: api.agentConfig(`defer_to_environment = "production"`) + ciConfig,
 			},
 			{Config: api.agentConfig(`defer_to_environment = "production"`)},
@@ -660,9 +629,6 @@ func TestRemovingADeferTargetWithoutCreateBeforeDestroy(t *testing.T) {
 	})
 }
 
-// TestRemovingADeferTargetNamedByString covers an agent that names the Bolt environment by
-// a plain string: Terraform doesn't order the two changes, so the delete waits for the
-// agent to move.
 func TestRemovingADeferTargetNamedByString(t *testing.T) {
 	shortDeferWait(t, 30*time.Second) // the cap, not the wait: the delete returns once the agent changes
 	api := newFakeAPI(t)

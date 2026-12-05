@@ -23,7 +23,6 @@ func (f *fakeAPI) vars(scope string) map[string]string {
 	return out
 }
 
-// expectVars checks the fake holds exactly these variables in a scope.
 func (f *fakeAPI) expectVars(t *testing.T, scope string, want map[string]string) resource.TestCheckFunc {
 	return func(*terraform.State) error {
 		got := f.vars(scope)
@@ -83,7 +82,6 @@ func TestEnvironmentVariableLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// A new value: an update in place.
 				Config: config("SNOWFLAKE_ROLE", "REPORTER", production),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(ws, plancheck.ResourceActionUpdate)},
@@ -91,7 +89,6 @@ func TestEnvironmentVariableLifecycle(t *testing.T) {
 				Check: api.expectVars(t, "", map[string]string{"SNOWFLAKE_ROLE": "REPORTER"}),
 			},
 			{
-				// A new name renames the variable in place, keeping its value.
 				PreConfig: func() { api.do(func() { variables(api.workspaces["ws-1"])[""]["SNOWFLAKE_ROLE"] = "set outside" }) },
 				Config:    config("DBT_ROLE", "REPORTER", production),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -106,7 +103,6 @@ func TestEnvironmentVariableLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// A new name and value: a rename, then a write.
 				Config: config("DBT_ROLE_2", "ANALYST", production),
 				Check:  api.expectVars(t, "", map[string]string{"DBT_ROLE_2": "ANALYST"}),
 			},
@@ -125,7 +121,6 @@ func TestEnvironmentVariableLifecycle(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"value"},
 			},
 			{
-				// Deleted outside Terraform: created again.
 				PreConfig: func() { api.do(func() { delete(variables(api.workspaces["ws-1"])["production"], "DBT_TARGET") }) },
 				Config:    config("DBT_ROLE_2", "ANALYST", production),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -134,7 +129,6 @@ func TestEnvironmentVariableLifecycle(t *testing.T) {
 				Check: api.expectVars(t, "production", map[string]string{"DBT_TARGET": "prod"}),
 			},
 			{
-				// Another environment: a replacement.
 				Config: config("DBT_ROLE_2", "ANALYST", `
   environment_slug = "dinoai"
   name             = "DBT_TARGET"
@@ -152,7 +146,6 @@ func TestEnvironmentVariableLifecycle(t *testing.T) {
 	})
 }
 
-// A variable that exists in Paradime is not taken over: the error suggests an import.
 func TestEnvironmentVariableExists(t *testing.T) {
 	api := newFakeAPI(t)
 	api.do(func() { variables(api.workspaces["ws-1"])[""] = map[string]string{"DBT_TARGET": "outside"} })
@@ -175,7 +168,6 @@ func TestEnvironmentVariableExists(t *testing.T) {
 				ImportStateId:      "WORKSPACE/DBT_TARGET",
 			},
 			{
-				// Imported, the value is set from the configuration.
 				Config: config,
 				Check:  api.expectVars(t, "", map[string]string{"DBT_TARGET": "prod"}),
 			},
@@ -218,7 +210,6 @@ func TestEnvironmentVariableErrors(t *testing.T) {
 				ExpectError: regexp.MustCompile(`NOT_FOUND.*no-such-environment`),
 			},
 			{
-				// Renaming onto a name another variable has.
 				Config: api.providerConfig() + variableConfig("a", `
   name  = "A"
   value = "a"
@@ -258,8 +249,6 @@ func TestEnvironmentVariableErrors(t *testing.T) {
 	})
 }
 
-// Terraform writes the variables of one scope in parallel; a write Paradime refuses as busy
-// is retried.
 func TestEnvironmentVariablesInParallel(t *testing.T) {
 	oldTimeout, oldInterval := scopeBusyTimeout, scopeBusyInterval
 	scopeBusyTimeout, scopeBusyInterval = 5*time.Second, 10*time.Millisecond
@@ -285,7 +274,6 @@ func TestEnvironmentVariablesInParallel(t *testing.T) {
 				Check:  api.expectVars(t, "", want),
 			},
 			{
-				// Busy for longer than the timeout: the error is Paradime's.
 				PreConfig: func() {
 					scopeBusyTimeout = 50 * time.Millisecond
 					api.do(func() { api.account().busyWrites = 1000 })
@@ -301,7 +289,6 @@ func TestEnvironmentVariablesInParallel(t *testing.T) {
 	})
 }
 
-// A variable of an environment deleted outside Terraform is gone with it.
 func TestEnvironmentVariableOfDeletedEnvironment(t *testing.T) {
 	api := newFakeAPI(t)
 	resource.UnitTest(t, resource.TestCase{

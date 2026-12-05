@@ -22,8 +22,6 @@ var (
 	_ resource.ResourceWithImportState = (*workspaceAPIKeyResource)(nil)
 )
 
-// workspaceCapabilityGroups are the groups a workspace API key can have: all but the company
-// keys' own.
 func workspaceCapabilityGroups() []string {
 	var groups []string
 	for _, g := range client.CapabilityGroups {
@@ -34,7 +32,6 @@ func workspaceCapabilityGroups() []string {
 	return groups
 }
 
-// NewWorkspaceAPIKeyResource builds the paradime_workspace_api_key resource.
 func NewWorkspaceAPIKeyResource() resource.Resource {
 	return &workspaceAPIKeyResource{}
 }
@@ -119,7 +116,6 @@ func (r *workspaceAPIKeyResource) Read(ctx context.Context, req resource.ReadReq
 	}
 	key, err := r.client.GetAPIKey(ctx, state.WorkspaceUID.ValueString(), state.ID.ValueString())
 	if client.IsNotFound(err) {
-		// The workspace is gone, and its keys with it.
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -127,7 +123,7 @@ func (r *workspaceAPIKeyResource) Read(ctx context.Context, req resource.ReadReq
 		apiError(&resp.Diagnostics, "Could not read the workspace API key", err)
 		return
 	}
-	// Paradime lists only keys that still work: a revoked key expires at once.
+	// A revoked key expires at once.
 	if key == nil || expired(key.ExpiresAt) {
 		resp.State.RemoveResource(ctx)
 		return
@@ -136,8 +132,7 @@ func (r *workspaceAPIKeyResource) Read(ctx context.Context, req resource.ReadReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
-// Update only records the capability groups of an imported key, and its expiry written
-// another way: any other change replaces it.
+// Update only records groups after an import, or the same expiry written another way: any other change replaces the key.
 func (r *workspaceAPIKeyResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
 	var plan, state workspaceAPIKeyModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
@@ -162,8 +157,6 @@ func (r *workspaceAPIKeyResource) Delete(ctx context.Context, req resource.Delet
 	}
 }
 
-// ImportState takes the key's id, or `<workspace_uid>/<id>` for a company token managing
-// another workspace than the provider's.
 func (r *workspaceAPIKeyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	workspaceUID, id, found := strings.Cut(req.ID, "/")
 	if !found {

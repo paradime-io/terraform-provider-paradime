@@ -31,7 +31,6 @@ resource "paradime_bolt_trigger_url" "` + name + `" {
 `
 }
 
-// storedTriggerURL checks the fake's Trigger URL with the id the state holds for addr.
 func (f *fakeAPI) storedTriggerURL(addr string, check func(u *fakeTriggerURL) error) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs := s.RootModule().Resources[addr]
@@ -89,7 +88,6 @@ func TestBoltTriggerURLLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Pause it in place.
 				Config: config(`
   name   = "ci"
   paused = true
@@ -108,7 +106,6 @@ func TestBoltTriggerURLLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Rotate the secret: the URL stays.
 				Config: config(`
   name   = "ci"
   paused = true
@@ -146,7 +143,6 @@ func TestBoltTriggerURLLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Paradime never shows the secret again: an import has none.
 				ResourceName: addr,
 				ImportState:  true,
 				ImportStateIdFunc: func(s *terraform.State) (string, error) {
@@ -156,7 +152,6 @@ func TestBoltTriggerURLLifecycle(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"secret", "rotate_when_changed"},
 			},
 			{
-				// Resumed outside Terraform: Terraform pauses it again.
 				PreConfig: func() {
 					api.do(func() { api.bolt().urls[firstID].Enabled = true })
 				},
@@ -173,7 +168,6 @@ func TestBoltTriggerURLLifecycle(t *testing.T) {
 				Check: resource.TestCheckResourceAttr(addr, "paused", "true"),
 			},
 			{
-				// Paradime can't rename a Trigger URL: a new name is a new URL and secret.
 				Config: config(`  name = "deploys"`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionDestroyBeforeCreate)},
@@ -190,7 +184,6 @@ func TestBoltTriggerURLLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Deleted outside Terraform: Terraform creates it again.
 				PreConfig: func() {
 					api.do(func() {
 						for id := range api.bolt().urls {
@@ -208,7 +201,6 @@ func TestBoltTriggerURLLifecycle(t *testing.T) {
 	})
 }
 
-// A Trigger URL created paused is paused right after its create.
 func TestBoltTriggerURLCreatedPaused(t *testing.T) {
 	api := newFakeAPI(t)
 	api.addBoltConnection()
@@ -234,7 +226,6 @@ func TestBoltTriggerURLCreatedPaused(t *testing.T) {
 	})
 }
 
-// A Trigger URL can start a schedule defined in YAML, which Terraform doesn't manage.
 func TestBoltTriggerURLForYAMLSchedule(t *testing.T) {
 	api := newFakeAPI(t)
 	resource.UnitTest(t, resource.TestCase{

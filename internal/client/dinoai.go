@@ -5,17 +5,13 @@ import (
 	"fmt"
 )
 
-// DinoAIAgentSourceYAML marks an agent definition imported from `.dinoai/agents/` in the
-// workspace's repository by a sync from code. Paradime refuses to change or delete one
-// through the API: its YAML file is its source.
+// DinoAIAgentSourceYAML marks an agent definition synced from `.dinoai/agents/`, which the API can't change.
 const DinoAIAgentSourceYAML = "YAML"
 
-// DinoAIInvokeAgentTool is the tool an agent calls to delegate. Paradime adds it to the
-// allowlist, or takes it out of the denylist, of an agent that has delegates.
+// DinoAIInvokeAgentTool is the tool an agent calls to delegate; Paradime allows it for any
+// agent with delegates.
 const DinoAIInvokeAgentTool = "invoke_agent"
 
-// dinoAIAgentFields selects what DINOAI_AGENT_DEFINITION_FIELDS selects in the SDK, and
-// `fallback`.
 const dinoAIAgentFields = `
 	slug
 	name
@@ -128,8 +124,7 @@ type DinoAIAgentSpec struct {
 	GitWrites   *DinoAIGitWrites `json:"gitWrites,omitempty"`
 }
 
-// DinoAIAgentInput creates or replaces an agent definition. On update, every field is
-// replaced: one left nil is cleared.
+// DinoAIAgentInput creates or replaces an agent definition; on update, a nil field is cleared.
 type DinoAIAgentInput struct {
 	// Slug is the agent's slug; on create, Paradime mints one from the name when nil.
 	Slug            *string         `json:"slug,omitempty"`
@@ -191,8 +186,7 @@ func (a *DinoAIAgent) Squad() []string {
 	return slugs
 }
 
-// ListDinoAIAgents reads a workspace's DinoAI agent definitions, ordered by slug: those
-// authored in Paradime or through the API, and those from `.dinoai/agents/`.
+// ListDinoAIAgents reads a workspace's DinoAI agent definitions, ordered by slug.
 func (c *Client) ListDinoAIAgents(ctx context.Context, workspaceUID string) ([]DinoAIAgent, error) {
 	query := `
 		query adminDinoAiAgentDefinitions($workspaceUid: String, $first: Int, $after: String) {
@@ -251,14 +245,13 @@ func (c *Client) GetDinoAIAgent(ctx context.Context, workspaceUID, slug string) 
 	return data.Workspace.Agent, nil
 }
 
-// CreateDinoAIAgent creates an agent definition. With a slug, sending the same input again
-// returns the agent unchanged; a slug an agent with other settings holds is CONFLICT.
+// CreateDinoAIAgent creates an agent definition.
 func (c *Client) CreateDinoAIAgent(ctx context.Context, workspaceUID string, input DinoAIAgentInput) (*DinoAIAgent, error) {
 	return c.saveDinoAIAgent(ctx, workspaceUID, "createDinoAiAgentDefinition", input)
 }
 
-// UpdateDinoAIAgent replaces an agent definition's name, spec and Slack bot fields, and
-// keeps its delegates. A slug no agent holds is NOT_FOUND.
+// UpdateDinoAIAgent replaces an agent definition's name, spec and Slack bot fields, and keeps
+// its delegates.
 func (c *Client) UpdateDinoAIAgent(ctx context.Context, workspaceUID string, input DinoAIAgentInput) (*DinoAIAgent, error) {
 	if input.Slug == nil {
 		return nil, fmt.Errorf("an agent update needs the agent's slug")
@@ -291,8 +284,7 @@ func (c *Client) saveDinoAIAgent(ctx context.Context, workspaceUID, mutation str
 	return data[mutation].Agent, nil
 }
 
-// DeleteDinoAIAgent deletes an agent definition. Deleting it again is not an error;
-// an agent another agent delegates to is CONFLICT.
+// DeleteDinoAIAgent deletes an agent definition; deleting it again is not an error.
 func (c *Client) DeleteDinoAIAgent(ctx context.Context, workspaceUID, slug string) error {
 	return c.Execute(ctx, Request{
 		Query: `

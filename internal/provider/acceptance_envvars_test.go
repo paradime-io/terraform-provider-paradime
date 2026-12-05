@@ -15,7 +15,6 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// saveWorkspaceUID keeps the uid of paradime_workspace.acc, for PreConfig steps.
 func saveWorkspaceUID(uid *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ws := s.RootModule().Resources["paradime_workspace.acc"]
@@ -27,7 +26,6 @@ func saveWorkspaceUID(uid *string) resource.TestCheckFunc {
 	}
 }
 
-// accVariableNames checks the names of a scope's variables in the workspace uid points at.
 func accVariableNames(t *testing.T, uid *string, environmentSlug func(*terraform.State) string, want ...string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		env := ""
@@ -86,7 +84,6 @@ data "paradime_environment_variables" "bolt" {
 %s
 `, wsName, wsValue, extra)
 	}
-	// Several variables of one scope, which Terraform writes in parallel.
 	var many strings.Builder
 	var manyNames []string
 	for i := 1; i <= 6; i++ {
@@ -117,7 +114,6 @@ resource "paradime_environment_variable" "many_%[1]d" {
 				),
 			},
 			{
-				// Rename it and give it a new value, in place.
 				Config: config("DBT_ROLE", "REPORTER", ""),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("paradime_environment_variable.workspace", plancheck.ResourceActionUpdate)},
@@ -144,7 +140,6 @@ resource "paradime_environment_variable" "many_%[1]d" {
 				ImportStateVerifyIgnore: []string{"value"},
 			},
 			{
-				// Deleted outside Terraform: created again.
 				PreConfig: func() {
 					if _, err := accClient(t).DeleteEnvironmentVariables(context.Background(), uid, "", []string{"DBT_ROLE"}); err != nil {
 						t.Fatal(err)
@@ -161,7 +156,6 @@ resource "paradime_environment_variable" "many_%[1]d" {
 				Check:  accVariableNames(t, &uid, nil, append([]string{"DBT_ROLE"}, manyNames...)...),
 			},
 			{
-				// A variable made outside Terraform is not taken over.
 				PreConfig: func() {
 					_, err := accClient(t).SetEnvironmentVariables(context.Background(), uid, "", map[string]string{"TF_ACC_OUTSIDE": "x"}, client.VariableModeMerge)
 					if err != nil {
@@ -178,7 +172,6 @@ resource "paradime_environment_variable" "outside" {
 				ExpectError: regexp.MustCompile(`(?s)already\s+has\s+a\s+variable.*WORKSPACE/TF_ACC_OUTSIDE`),
 			},
 			{
-				// Renaming onto it is refused.
 				Config:      config("TF_ACC_OUTSIDE", "REPORTER", ""),
 				ExpectError: regexp.MustCompile(`(?s)CONFLICT.*already\s+exists`),
 			},
@@ -197,6 +190,7 @@ resource "paradime_environment_variable" "missing" {
 	})
 }
 
+// Needs an account without Slack connected.
 func TestAccAlertNotifications(t *testing.T) {
 	ws := accName("alerts")
 	var uid string
@@ -227,7 +221,6 @@ resource "paradime_alert_notifications" "acc" {
 		CheckDestroy:             checkWorkspacesDeleted(t),
 		Steps: []resource.TestStep{
 			{
-				// A new workspace has no members: no email reaches anyone.
 				Config: config(`email_workspace_admins = true`),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					saveWorkspaceUID(&uid),
@@ -244,12 +237,10 @@ resource "paradime_alert_notifications" "acc" {
 				ImportStateVerify: true,
 			},
 			{
-				// Slack isn't connected to the test account: Paradime refuses Slack ids.
 				Config:      config(`slack_channel_ids = ["C0123456789"]`),
 				ExpectError: regexp.MustCompile(`(?s)VALIDATION_FAILED.*Slack\s+is\s+not\s+connected`),
 			},
 			{
-				// Destroying it resets Paradime's defaults.
 				Config: accWorkspace(ws),
 				Check:  expectEmail(false),
 			},

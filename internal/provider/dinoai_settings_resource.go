@@ -22,7 +22,6 @@ var (
 	_ resource.ResourceWithImportState = (*dinoAISettingsResource)(nil)
 )
 
-// NewDinoAISettingsResource builds the paradime_dinoai_settings resource.
 func NewDinoAISettingsResource() resource.Resource {
 	return &dinoAISettingsResource{}
 }
@@ -139,7 +138,6 @@ func (r *dinoAISettingsResource) Update(ctx context.Context, req resource.Update
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete sets Paradime's defaults back.
 func (r *dinoAISettingsResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
 	var state dinoAISettingsModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
@@ -153,7 +151,6 @@ func (r *dinoAISettingsResource) Delete(ctx context.Context, req resource.Delete
 	}
 }
 
-// ImportState takes the workspace's uid.
 func (r *dinoAISettingsResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importSingleton(ctx, r.client, req, resp)
 }

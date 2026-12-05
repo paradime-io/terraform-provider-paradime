@@ -22,7 +22,6 @@ func ScopeHasEnvironment(scope string) bool {
 	return scope == ScopeScheduler || scope == ScopeAgent
 }
 
-// warehouseConnectionFields selects what WAREHOUSE_CONNECTION_FIELDS selects in the SDK.
 // The connectionType fields of BigQuery and DuckDB settings have different enum types, so
 // they are read under aliases.
 const warehouseConnectionFields = `
@@ -67,9 +66,8 @@ const warehouseConnectionFields = `
 
 var warehouseConnectionLinks = []string{"environment"}
 
-// WarehouseConnection is a warehouse connection. Settings holds the warehouse settings as
-// the API returns them, keyed by GraphQL name, with connectionType under its own name.
-// Secrets are never returned: a has<Secret> flag says whether each is set.
+// WarehouseConnection is a warehouse connection. Settings is keyed by GraphQL name; secrets
+// are never returned, only has<Secret> flags.
 type WarehouseConnection struct {
 	Scope        string         `json:"scope"`
 	Environment  *Link          `json:"environment"`
@@ -83,8 +81,7 @@ type WarehouseConnection struct {
 	Settings     map[string]any `json:"settings"`
 }
 
-// EnvironmentSlug is the slug of the connection's environment; empty for a workspace-level
-// connection.
+// EnvironmentSlug is the slug of the connection's environment; empty for a workspace-level connection.
 func (w *WarehouseConnection) EnvironmentSlug() string {
 	if w.Environment == nil {
 		return ""
@@ -101,8 +98,7 @@ func (w *WarehouseConnection) normalize() {
 	}
 }
 
-// ConnectionKey names a connection: its scope, its environment (for SCHEDULER and AGENT)
-// and its id within the environment.
+// ConnectionKey names a connection: its scope, its environment (for SCHEDULER and AGENT) and its id.
 type ConnectionKey struct {
 	Scope           string
 	EnvironmentSlug string
@@ -196,14 +192,13 @@ func (in WarehouseConnectionInput) body() map[string]any {
 	return body
 }
 
-// CreateWarehouseConnection tests a connection, then saves it. Creating one that exists with
-// the same settings returns it; with other settings it is a CONFLICT.
+// CreateWarehouseConnection tests a connection, then saves it.
 func (c *Client) CreateWarehouseConnection(ctx context.Context, workspaceUID string, input WarehouseConnectionInput) (*WarehouseConnection, error) {
 	return c.saveWarehouseConnection(ctx, workspaceUID, "createWarehouseConnection", input.body())
 }
 
-// UpdateWarehouseConnection tests a connection's new settings, then saves them. The adapter
-// replaces the warehouse settings; a secret left out keeps its stored value.
+// UpdateWarehouseConnection tests a connection's new settings, then saves them; a secret left
+// out keeps its stored value.
 func (c *Client) UpdateWarehouseConnection(ctx context.Context, workspaceUID string, input WarehouseConnectionInput) (*WarehouseConnection, error) {
 	return c.saveWarehouseConnection(ctx, workspaceUID, "updateWarehouseConnection", input.body())
 }
@@ -213,8 +208,7 @@ func (c *Client) SetDefaultWarehouseConnection(ctx context.Context, workspaceUID
 	return c.saveWarehouseConnection(ctx, workspaceUID, "setDefaultWarehouseConnection", key.input())
 }
 
-// DeleteWarehouseConnection deletes a connection. Deleting it again is not an error. An
-// environment's default can't be deleted while the environment has other connections.
+// DeleteWarehouseConnection deletes a connection; deleting it again is not an error.
 func (c *Client) DeleteWarehouseConnection(ctx context.Context, workspaceUID string, key ConnectionKey) error {
 	var data struct {
 		DeleteWarehouseConnection *struct {

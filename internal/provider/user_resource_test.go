@@ -44,12 +44,10 @@ func TestUserLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Paradime can't change a pending invitation: the plan fails.
 				Config:      userConfig(api, email, "ADMIN"),
 				ExpectError: regexp.MustCompile(`(?s)Can't change a pending invitation's role.*Keep account_type =\s+"DEVELOPER"`),
 			},
 			{
-				// Once they join, the refresh reads them as a member, and the role changes in place.
 				PreConfig: func() { api.acceptInvite("ws-1", email) },
 				Config:    userConfig(api, email, "ADMIN"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -76,7 +74,6 @@ func TestUserLifecycle(t *testing.T) {
 				ImportStateVerify: true,
 			},
 			{
-				// A role changed outside Terraform is set back.
 				PreConfig: func() { api.setUser(email, func(u *fakeUser) { u.AccountType = "BUSINESS" }) },
 				Config:    userConfig(api, email, "ADMIN"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
@@ -90,8 +87,6 @@ func TestUserLifecycle(t *testing.T) {
 				},
 			},
 			{
-				// A member deactivated outside Terraform is created again: reactivated, with
-				// the configured role.
 				PreConfig: func() {
 					api.setUser(email, func(u *fakeUser) { u.Status, u.AccountType = client.UserStatusDeactivated, "BUSINESS" })
 				},
@@ -132,7 +127,6 @@ func TestUserInvitation(t *testing.T) {
 		Steps: []resource.TestStep{
 			{Config: userConfig(api, email, "DEVELOPER")},
 			{
-				// An expired invitation is sent again with the new role: a replacement.
 				PreConfig: func() {
 					api.setUser(email, func(u *fakeUser) { u.InviteStatus = client.InviteStatusExpired })
 				},
@@ -179,7 +173,6 @@ func TestUserAlreadyThere(t *testing.T) {
 				ExpectError: regexp.MustCompile(`(?s)already has a pending invitation.*terraform import <address>\s+invited@example.com`),
 			},
 			{
-				// A former member is reactivated, with the configured role.
 				Config: userConfig(api, "former@example.com", "ANALYST"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_user.test", "status", "ACTIVE"),
@@ -297,8 +290,6 @@ resource "paradime_user" "test" {
 		Steps: []resource.TestStep{
 			{Config: config},
 			{
-				// The workspace is deleted outside Terraform: the user goes from the state, and
-				// creating it again fails with the API's error.
 				PreConfig:   func() { api.do(func() { api.workspaces["ws-2"].Deleted = true }) },
 				Config:      config,
 				ExpectError: regexp.MustCompile(`MISSING_CAPABILITY`),

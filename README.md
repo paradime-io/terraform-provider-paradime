@@ -1,41 +1,27 @@
 # Terraform Provider for Paradime
 
 Manage [Paradime](https://www.paradime.io) with Terraform, through the Paradime Admin and Bolt
-APIs: workspaces, environments, warehouse connections, git, users and API keys, environment
-variables, alerts, integrations, budgets, Bolt schedules and Trigger URLs, and DinoAI agents.
+APIs.
 
 > **Status: pre-release.** Not yet on the Terraform Registry.
 
 ## What it manages
 
-| Type | Name | |
+| Area | Resources | Data sources |
 |---|---|---|
-| Resource | `paradime_workspace` | Workspaces (company token) |
-| Resource | `paradime_environment` | Bolt (`SCHEDULER`) and DinoAI agent (`AGENT`) environments |
-| Resource | `paradime_warehouse_connection` | Warehouse connections: Bolt, agent, shared Code IDE and Radar cost |
-| Resource | `paradime_integration` | Credential-based integrations: Looker, Fivetran, Datadog, Tableau, Power BI and others |
-| Resource | `paradime_consumption_budget` | Monthly DinoAI consumption budgets: company, workspace, user, agents |
-| Resource | `paradime_environment_variable` | One environment variable of the workspace or of an environment |
-| Resource | `paradime_alert_notifications` | Where the workspace's Bolt system alerts go: admins' email, Slack |
-| Resource | `paradime_bolt_schedule` | Bolt schedules created in the UI or through the API (not those in `paradime_schedules.yml`) |
-| Resource | `paradime_bolt_trigger_url` | Trigger URLs that start a Bolt schedule, with their secrets |
-| Resource | `paradime_git_deploy_key` | The workspace's deploy key, and its rotation |
-| Resource | `paradime_git_repository` | The workspace's git repository: deploy key, GitHub App or GitLab |
-| Resource | `paradime_user` | Workspace users: invitations, roles, deactivation |
-| Resource | `paradime_auto_join_domains` | Email domains whose users join a workspace without an invitation |
-| Resource | `paradime_company_api_key` | Company API keys (company token) |
-| Resource | `paradime_workspace_api_key` | Workspace API keys |
-| Resource | `paradime_dinoai_agent` | DinoAI agent definitions (not those from `.dinoai/agents/`) |
-| Resource | `paradime_dinoai_agent_graph` | Which DinoAI agents delegate to which, per workspace |
-| Resource | `paradime_dinoai_settings` | A workspace's DinoAI settings |
-| Data source | `paradime_workspace` | The workspace and its settings |
-| Data source | `paradime_environment` | One environment, by slug |
-| Data source | `paradime_environments` | Every environment, optionally of one type |
-| Data source | `paradime_environment_variables` | The names of the workspace's or an environment's variables |
-| Data source | `paradime_bolt_schedules` | Bolt schedules created in the UI or through the API |
-| Data source | `paradime_setup_status` | The workspace's onboarding checklist |
-| Data source | `paradime_users` | A workspace's members, former members and invitees |
-| Action | `paradime_deploy_bolt_schedules` | Deploy the workspace's Bolt schedules from `paradime_schedules.yml` and wait for it (Terraform 1.14+) |
+| Workspaces | `paradime_workspace` | `paradime_workspace` |
+| Environments | `paradime_environment`, `paradime_environment_variable` | `paradime_environment`, `paradime_environments`, `paradime_environment_variables` |
+| Warehouses | `paradime_warehouse_connection` | |
+| Git | `paradime_git_deploy_key`, `paradime_git_repository` | `paradime_setup_status` |
+| Users and keys | `paradime_user`, `paradime_auto_join_domains`, `paradime_company_api_key`, `paradime_workspace_api_key` | `paradime_users` |
+| Alerts | `paradime_alert_notifications` | |
+| Integrations | `paradime_integration` | |
+| Budgets | `paradime_consumption_budget` | |
+| Bolt | `paradime_bolt_schedule`, `paradime_bolt_trigger_url` | `paradime_bolt_schedules` |
+| DinoAI | `paradime_dinoai_agent`, `paradime_dinoai_agent_graph`, `paradime_dinoai_settings` | |
+
+One action, `paradime_deploy_bolt_schedules`, deploys a workspace's Bolt schedules and waits
+for the result (Terraform 1.14 or later).
 
 See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.
 
@@ -50,7 +36,7 @@ terraform {
   }
 }
 
-provider "paradime" {}  # reads PARADIME_API_ENDPOINT and PARADIME_API_SECRET
+provider "paradime" {} # reads PARADIME_API_ENDPOINT and PARADIME_API_SECRET
 
 resource "paradime_environment" "ci" {
   slug   = "ci"
@@ -59,13 +45,6 @@ resource "paradime_environment" "ci" {
   branch = "develop"
 }
 ```
-
-Every workspace has a default Bolt and agent environment: import them to manage them (see
-[`examples/resources/paradime_environment`](examples/resources/paradime_environment)). In older
-workspaces the default Bolt environment is the built-in `production`; in newer ones its slug is
-generated, and is the `default_bolt_environment` of `paradime_workspace`.
-
-Credentials work as in the [Paradime Python SDK](https://github.com/paradime-io/paradime-python-sdk):
 
 | Setting | Environment variable | |
 |---|---|---|
@@ -80,37 +59,31 @@ Requires Go (see `go.mod`) and Terraform 1.5 or later.
 
 ```sh
 make build      # build the provider
-make test       # run every test against an in-process fake of the Admin API
+make test       # run the tests against an in-process fake of the API
 make lint       # golangci-lint
-make generate   # format examples and regenerate docs/ — commit the result
+make generate   # format examples and regenerate docs/ (needs terraform on PATH)
 ```
 
-`make test` runs the real Terraform binary against a fake Paradime API
-(`internal/provider/fake_api_test.go`), so it needs no credentials. The fake follows the
-backend's rules (`business_logic/external_api/admin/` in `paradime-backend`): change it when
-they change. It uses `terraform` from
-`TF_ACC_TERRAFORM_PATH` when set, and downloads it otherwise.
+`make test` runs the real Terraform binary against the fake API, so it needs no credentials.
+It uses `TF_ACC_TERRAFORM_PATH` when set, and downloads Terraform otherwise.
 
-`make testacc` runs the acceptance tests against a real account. Each test creates its own
-workspace, `tf-acc-...`, and deletes it at the end. They need a company token with every
-capability, on the Enterprise plan.
-Warehouse connections use an in-memory DuckDB database, so no warehouse is needed.
+`make testacc` runs the acceptance tests against a real account, with a company token that has
+every capability. Each test creates a `tf-acc-...` workspace and deletes it at the end.
 
 ```sh
 export PARADIME_API_ENDPOINT=...
 export PARADIME_API_SECRET=prdm_cmp_...
-export PARADIME_WORKSPACE_UID=...   # a workspace of the token's, read but not changed
+export PARADIME_WORKSPACE_UID=...
 make testacc
 ```
 
-Some paths need a workspace that is already set up: a connected repository, connected
-integrations, members. `PARADIME_ACC_EXISTING_WORKSPACE=1` runs those tests against
-`PARADIME_WORKSPACE_UID` (`internal/provider/acceptance_existing_test.go`). They import its
-repository and integrations without changing them, and deploy its Bolt schedules.
-`PARADIME_ACC_MEMBER_EMAIL` adds a test that changes that member's role and back, and
-deactivates and reactivates them.
+`PARADIME_ACC_EXISTING_WORKSPACE=1` adds the tests that need an existing workspace with a
+connected repository, integrations and members: they run against `PARADIME_WORKSPACE_UID`.
+`PARADIME_ACC_MEMBER_EMAIL` adds one that changes that member's role, and deactivates and
+reactivates them.
 
-To try a local build with Terraform, add a dev override to `~/.terraformrc`:
+To try a local build, add a dev override to `~/.terraformrc`, run `make install`, and run
+`terraform plan` (without `terraform init`):
 
 ```hcl
 provider_installation {
@@ -121,19 +94,9 @@ provider_installation {
 }
 ```
 
-then `make install`, and run `terraform plan` in a configuration (skip `terraform init`).
-
-### Layout
-
-- `internal/client`: a Go client for the Admin GraphQL API. It mirrors the Python SDK's
-  `AdminTransport`: the same auth headers, typed error codes, retries on `RATE_LIMITED` and
-  redaction of the company token from the endpoint. The GraphQL documents are the SDK's.
-- `internal/provider`: the provider, resources and data sources
-  ([terraform-plugin-framework](https://developer.hashicorp.com/terraform/plugin/framework)).
-
 ## Releasing
 
-Push a `vX.Y.Z` tag. The `Release` workflow builds the binaries with GoReleaser and signs
-the checksums with the GPG key in the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets. Once
-the repository is public and registered on the Terraform Registry with that key's public
-half, the Registry publishes each release.
+Push a `vX.Y.Z` tag. The `Release` workflow builds the binaries with GoReleaser and signs the
+checksums with the GPG key in the `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets. Once the
+repository is public and registered on the Terraform Registry with that key's public half,
+the Registry publishes each release.

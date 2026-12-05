@@ -11,11 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// The integration acceptance tests connect Rootly and New Relic, whose keys Paradime saves
-// without calling them, so they need no real account. Every other integration calls its
-// service: the tests check only that Paradime refuses made-up credentials.
-
-// accWorkspaceUID records the test workspace's uid into uid.
 func accWorkspaceUID(uid *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		ws := s.RootModule().Resources["paradime_workspace.acc"]
@@ -27,6 +22,7 @@ func accWorkspaceUID(uid *string) resource.TestCheckFunc {
 	}
 }
 
+// Needs no Rootly or New Relic account: Paradime saves their keys without calling them.
 func TestAccIntegration(t *testing.T) {
 	ws := accName("integ")
 	var uid string
@@ -79,7 +75,6 @@ resource "paradime_integration" "test" {
 				ImportStateVerifyIgnore: []string{"rootly.api_key"},
 			},
 			{
-				// Another integration replaces the resource: Rootly is disconnected.
 				Config: integration(`
   new_relic = {
     account_id = "1234567"
@@ -96,7 +91,6 @@ resource "paradime_integration" "test" {
 				),
 			},
 			{
-				// An endpoint setting changes with its secret.
 				Config: integration(`
   new_relic = {
     account_id = "7654321"
@@ -113,7 +107,6 @@ resource "paradime_integration" "test" {
 				ImportStateVerifyIgnore: []string{"new_relic.api_key"},
 			},
 			{
-				// Made-up credentials: Hightouch refuses them, and nothing is saved.
 				Config: integration(`
   new_relic = {
     account_id = "7654321"
@@ -130,8 +123,6 @@ resource "paradime_integration" "refused" {
 				ExpectError: regexp.MustCompile(`CONNECTION_TEST_FAILED`),
 			},
 			{
-				// Paradime refuses a URL that doesn't resolve to a public address. (Paradime's
-				// firewall answers 403 to a request holding "https://127.0.0.1": give the host.)
 				PreConfig: func() {
 					if err := connected("HIGHTOUCH", false)(nil); err != nil {
 						t.Error(err)
@@ -155,7 +146,6 @@ resource "paradime_integration" "private" {
 				ExpectError: regexp.MustCompile(`(?s)VALIDATION_FAILED.*non-public address`),
 			},
 			{
-				// An integration connected outside Terraform is not taken over.
 				PreConfig: func() {
 					if _, err := accClient(t).SetIntegration(context.Background(), uid, map[string]any{"rootly": map[string]any{"apiKey": "tf-acc-theirs"}}); err != nil {
 						t.Fatal(err)
@@ -180,6 +170,7 @@ resource "paradime_integration" "taken" {
 	})
 }
 
+// Needs a key not granted every workspace of the company.
 func TestAccConsumptionBudget(t *testing.T) {
 	ws := accName("budget")
 	budgets := func(allowance int, agent string) string {
@@ -222,7 +213,6 @@ resource "paradime_consumption_budget" "agent" {
 				),
 			},
 			{
-				// A new allowance is an update in place, beyond 2^53 too.
 				Config: budgets(9007199254740993, "tf-acc-agent"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{
@@ -251,14 +241,12 @@ resource "paradime_consumption_budget" "agent" {
 				ImportStateVerify: true,
 			},
 			{
-				// Another agent is another budget.
 				Config: budgets(9007199254740993, "tf-acc-other-agent"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("paradime_consumption_budget.agent", plancheck.ResourceActionDestroyBeforeCreate)},
 				},
 			},
 			{
-				// A user who was never a member of the workspace.
 				Config: budgets(9007199254740993, "tf-acc-other-agent") + `
 resource "paradime_consumption_budget" "user" {
   workspace_uid     = paradime_workspace.acc.id
@@ -270,8 +258,6 @@ resource "paradime_consumption_budget" "user" {
 				ExpectError: regexp.MustCompile(`NOT_FOUND`),
 			},
 			{
-				// The test key is not granted every workspace of the company: Paradime refuses
-				// the company's budget, and nothing changes.
 				Config: budgets(9007199254740993, "tf-acc-other-agent") + `
 resource "paradime_consumption_budget" "platform" {
   scope             = "PLATFORM"

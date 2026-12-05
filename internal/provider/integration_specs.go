@@ -5,11 +5,6 @@ import (
 	"strings"
 )
 
-// The credential-based integrations: one attribute per integration, each an object of the
-// integration's fields. The table follows IntegrationConfigInput and the *Settings types
-// of the Admin API (gql/admin_api/integrations.py in the backend), and the normalization
-// and endpoint rules of core/integration/credentials/<integration>.py.
-
 type integrationFieldKind int
 
 const (
@@ -18,32 +13,23 @@ const (
 )
 
 type integrationField struct {
-	// name is the Terraform attribute; gql the field of the input and, unless setting
-	// says otherwise, of the settings.
 	name, gql string
 	kind      integrationFieldKind
-	// required fields are non-null in the input.
-	required bool
-	// secret fields are write-only: the settings return only has, a flag that says whether
-	// one is saved.
+	required  bool
+	// secret fields are write-only: settings return only the has flag, saying whether one is saved.
 	secret bool
 	has    string
-	// hint is the settings field that returns the last characters of a credential that is
-	// not a secret in the input but is never returned, such as Fivetran's API key.
+	// hint is the settings field with the last characters of a credential the API never returns.
 	hint string
-	// endpoint fields say where the credentials point: Paradime refuses to change one
-	// without the secrets sent again.
+	// Paradime refuses to change an endpoint field unless the secrets are sent again.
 	endpoint bool
 	// normalize returns the value as Paradime saves it.
-	normalize func(string) string
-	// values are the allowed values of an enum.
+	normalize   func(string) string
 	values      []string
 	description string
 }
 
 type integrationSpec struct {
-	// name is the Terraform attribute; gql the field of IntegrationConfigInput; enum the
-	// IntegrationName value.
 	name, gql, enum string
 	description     string
 	fields          []integrationField
@@ -223,8 +209,6 @@ var integrationSpecs = []integrationSpec{
 	},
 }
 
-// integrationNamed returns the integration whose Terraform name or IntegrationName is name,
-// case aside; nil for none.
 func integrationNamed(name string) *integrationSpec {
 	for i := range integrationSpecs {
 		if strings.EqualFold(integrationSpecs[i].name, name) || strings.EqualFold(integrationSpecs[i].enum, name) {
@@ -234,8 +218,6 @@ func integrationNamed(name string) *integrationSpec {
 	return nil
 }
 
-// lookerBaseURL is looker_base_url in the backend: the value with `https://` added when it
-// doesn't start with `http`.
 func lookerBaseURL(value string) string {
 	value = strings.TrimSpace(value)
 	if !strings.HasPrefix(value, "http") {
@@ -244,8 +226,6 @@ func lookerBaseURL(value string) string {
 	return value
 }
 
-// tableauSiteURL is how the backend saves a Tableau site URL: its host and site name
-// (core/tableau/url.py).
 func tableauSiteURL(value string) string {
 	u, err := url.Parse(value)
 	if err != nil || u.Host == "" {
@@ -258,8 +238,6 @@ func tableauSiteURL(value string) string {
 	return "https://" + u.Host + "/#/site/" + site + "/home"
 }
 
-// hostOf is get_host_from_user_input in the backend: the host of a URL, or of a host with
-// `https://` added.
 func hostOf(value string) string {
 	raw := value
 	if !strings.Contains(raw, "://") {
@@ -276,7 +254,6 @@ func trimTrailingSlash(value string) string {
 	return strings.TrimRight(value, "/")
 }
 
-// dataHubDomain is normalize_domain_urn in the backend: a bare domain id as its URN.
 func dataHubDomain(value string) string {
 	value = strings.TrimSpace(value)
 	if value == "" || strings.HasPrefix(value, "urn:li:domain:") {

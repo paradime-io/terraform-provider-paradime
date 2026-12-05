@@ -36,8 +36,7 @@ const (
 	GitStateDisconnected      = "DISCONNECTED"
 )
 
-// gitRepositoryFields selects what GIT_REPOSITORY_FIELDS selects in the SDK, but the deploy
-// key: reading it creates the workspace's first one.
+// gitRepositoryFields leaves out the deploy key: reading it creates the workspace's first one.
 const gitRepositoryFields = `
 	mode
 	state
@@ -83,15 +82,13 @@ type GitLabAppProject struct {
 	ProjectPath *string `json:"projectPath"`
 }
 
-// IsConnected reports whether the workspace has a repository: one is saved, whether or
-// not it is cloned.
+// IsConnected reports whether the workspace has a repository saved, cloned or not.
 func (r *GitRepository) IsConnected() bool {
 	return r != nil && r.URI != nil && *r.URI != ""
 }
 
-// workspaceQuery runs a query on `workspace(workspaceUid:)`. A uid, the given one or the
-// client's, is sent as the argument with no X-Paradime-Workspace header, as GetWorkspace
-// does: so a deleted workspace is NOT_FOUND rather than MISSING_CAPABILITY.
+// workspaceQuery sends the uid as an argument, not in X-Paradime-Workspace, so a deleted
+// workspace is NOT_FOUND rather than MISSING_CAPABILITY.
 func (c *Client) workspaceQuery(ctx context.Context, workspaceUID, query string, out any) error {
 	uid := c.Workspace(workspaceUID)
 	return c.Execute(ctx, Request{
@@ -102,7 +99,6 @@ func (c *Client) workspaceQuery(ctx context.Context, workspaceUID, query string,
 }
 
 // GetGitRepository reads a workspace's git repository; nil when the server returned none.
-// It doesn't read the deploy key, so it creates none.
 func (c *Client) GetGitRepository(ctx context.Context, workspaceUID string) (*GitRepository, error) {
 	var data struct {
 		Workspace *struct {
@@ -121,9 +117,8 @@ func (c *Client) GetGitRepository(ctx context.Context, workspaceUID string) (*Gi
 	return data.Workspace.GitRepository, nil
 }
 
-// GetGitDeployKey reads the public key of a workspace's deploy key. Paradime creates the
-// first one when the workspace has none and the API key holds git:write; with only git:read
-// the key is empty until then.
+// GetGitDeployKey reads the public key of a workspace's deploy key, which Paradime creates on
+// first read when the API key holds git:write; empty otherwise until then.
 func (c *Client) GetGitDeployKey(ctx context.Context, workspaceUID string) (string, error) {
 	var data struct {
 		Workspace *struct {
@@ -149,7 +144,6 @@ func (c *Client) GetGitDeployKey(ctx context.Context, workspaceUID string) (stri
 }
 
 // RotateGitDeployKey replaces a workspace's deploy key and returns the new public key.
-// Without force, Paradime refuses to rotate a key the connected repository uses.
 func (c *Client) RotateGitDeployKey(ctx context.Context, workspaceUID string, force bool) (string, error) {
 	var data struct {
 		RotateGitDeployKey *struct {
@@ -188,8 +182,7 @@ type GitConnection struct {
 	GitLabApp *GitLabAppConnection
 }
 
-// DeployKeyConnection connects a repository with the workspace's deploy key. Paradime
-// clones it in a job, and checks dbt_project.yml.
+// DeployKeyConnection connects a repository with the workspace's deploy key.
 type DeployKeyConnection struct {
 	Provider      string
 	URI           string
@@ -236,7 +229,6 @@ func (g GitConnection) input() map[string]any {
 	return map[string]any{"connection": connection}
 }
 
-// nonEmpty keeps the fields with a value.
 func nonEmpty(fields map[string]string) map[string]any {
 	kept := map[string]any{}
 	for name, value := range fields {
@@ -247,10 +239,8 @@ func nonEmpty(fields map[string]string) map[string]any {
 	return kept
 }
 
-// ConnectGitRepository connects a workspace's repository, and returns it as it is now and
-// the job cloning it, nil when nothing needed cloning. With the deploy key, Paradime clones
-// the repository in the job; it always validates. Sending the same connection again changes
-// nothing and starts no job.
+// ConnectGitRepository connects a workspace's repository, and returns it and the job cloning
+// it, nil when nothing needed cloning.
 func (c *Client) ConnectGitRepository(ctx context.Context, workspaceUID string, connection GitConnection) (*GitRepository, *Job, error) {
 	var data struct {
 		ConnectGitRepository *struct {
@@ -286,8 +276,6 @@ const (
 	JobFailed    = "FAILED"
 )
 
-// jobFields selects a job, without its result: the provider reads what a job changed
-// from the object it changed.
 const jobFields = `
 	id
 	kind
@@ -319,8 +307,7 @@ func (j *Job) Done() bool {
 	return j.Status == JobSucceeded || j.Status == JobFailed
 }
 
-// Err is the job's failure as an APIError; nil unless it failed. The reason drops the
-// debug lines of an SSH client, which a failed clone can carry by the hundred.
+// Err is the job's failure as an APIError, without SSH debug lines; nil unless it failed.
 func (j *Job) Err() error {
 	if j.Status != JobFailed {
 		return nil
@@ -333,8 +320,7 @@ func (j *Job) Err() error {
 
 var sshDebugLine = regexp.MustCompile(`^debug\d*: `)
 
-// CleanJobReason drops an SSH client's debug lines and blank lines from a job's failure
-// reason.
+// CleanJobReason drops an SSH client's debug lines and blank lines from a job's failure reason.
 func CleanJobReason(reason string) string {
 	var kept []string
 	for _, line := range strings.Split(strings.ReplaceAll(reason, "\r", ""), "\n") {
@@ -350,8 +336,7 @@ func CleanJobReason(reason string) string {
 	return strings.Join(kept, "\n")
 }
 
-// GetJob reads a job the client started in a workspace. Only the API key that started a
-// job can read it: for any other, and an unknown id, it is NOT_FOUND.
+// GetJob reads a job the client started; another API key's job is NOT_FOUND.
 func (c *Client) GetJob(ctx context.Context, workspaceUID, id string) (*Job, error) {
 	var data struct {
 		AdminJob *Job `json:"adminJob"`
@@ -373,8 +358,7 @@ func (c *Client) GetJob(ctx context.Context, workspaceUID, id string) (*Job, err
 	return data.AdminJob, nil
 }
 
-// WaitForJob polls a job every interval until it finishes, and returns it; an error when
-// it failed (its failure, as from Job.Err), or ctx is done first.
+// WaitForJob polls a job every interval until it finishes; an error when it failed or ctx is done.
 func (c *Client) WaitForJob(ctx context.Context, workspaceUID string, job *Job, interval time.Duration) (*Job, error) {
 	for !job.Done() {
 		if err := c.sleep(ctx, interval); err != nil {

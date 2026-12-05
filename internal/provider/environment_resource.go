@@ -28,11 +28,8 @@ var (
 	_ resource.ResourceWithValidateConfig = (*environmentResource)(nil)
 )
 
-// The API trims a name and refuses a blank one: refuse surrounding whitespace too, so the
-// stored name always equals the configured one.
 var trimmedName = regexp.MustCompile(`^\S(?:.*\S)?$`)
 
-// NewEnvironmentResource builds the paradime_environment resource.
 func NewEnvironmentResource() resource.Resource {
 	return &environmentResource{}
 }
@@ -224,8 +221,6 @@ func (r *environmentResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	// Save the environment now: if a later step fails, Terraform tracks it as tainted
-	// instead of losing it.
 	state := plan
 	state.fromAPI(env)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -351,12 +346,8 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	ws := state.WorkspaceUID.ValueString()
 	err := r.client.DeleteEnvironment(ctx, ws, slug)
 
-	// Paradime refuses to delete the default environment of a type, and a Bolt environment
-	// an agent environment defers to. Another environment can take the default, or the
-	// agents move elsewhere, in the same apply: when they don't reference this resource,
-	// Terraform runs those changes at the same time as this delete, so wait briefly for them.
-	// When an agent referenced this resource, Terraform updates it only after this delete,
-	// unless this resource has create_before_destroy: no wait helps, and the error says so.
+	// Paradime refuses to delete a default environment, or one an agent environment defers to:
+	// wait briefly for this apply's other changes to move the default or the agents.
 	var deferring []string
 	isDefault := false
 	deadline := time.Now().Add(deferWaitTimeout)
@@ -395,14 +386,11 @@ func (r *environmentResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 }
 
-// deferWaitTimeout is how long a delete waits for agent environments to stop deferring to
-// the environment; deferPollInterval is how often it checks.
 var (
 	deferWaitTimeout  = 30 * time.Second
 	deferPollInterval = 2 * time.Second
 )
 
-// agentsDeferringTo lists the agent environments that defer to the Bolt environment slug.
 func (r *environmentResource) agentsDeferringTo(ctx context.Context, ws, slug string) ([]string, error) {
 	agents, err := r.client.ListEnvironments(ctx, ws, client.EnvironmentTypeAgent)
 	if err != nil {
@@ -417,8 +405,6 @@ func (r *environmentResource) agentsDeferringTo(ctx context.Context, ws, slug st
 	return deferring, nil
 }
 
-// ImportState takes the environment's slug, or `<workspace_uid>/<slug>` for a company token
-// managing another workspace than the provider's.
 func (r *environmentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	workspaceUID, slug, found := strings.Cut(req.ID, "/")
 	if !found {
@@ -435,7 +421,6 @@ func (r *environmentResource) ImportState(ctx context.Context, req resource.Impo
 	}
 }
 
-// fromAPI copies what the API returned into m, keeping m's configuration-only fields.
 func (m *environmentResourceModel) fromAPI(env *client.Environment) {
 	m.ID = types.StringValue(env.Slug)
 	m.Slug = types.StringValue(env.Slug)
@@ -445,7 +430,6 @@ func (m *environmentResourceModel) fromAPI(env *client.Environment) {
 	m.DbtVersion = stringPtrValue(env.DbtVersion)
 	m.IsDefault = types.BoolValue(boolValue(env.IsDefault))
 	m.CreatedAt = stringPtrValue(env.CreatedAt)
-	// Only agent environments defer.
 	if env.Type == client.EnvironmentTypeAgent {
 		m.DeferToEnvironment = linkSlug(env.DeferEnvironment)
 		m.DeferToSchedule = linkSlug(env.DeferSchedule)
@@ -455,9 +439,6 @@ func (m *environmentResourceModel) fromAPI(env *client.Environment) {
 	}
 }
 
-// deferTarget plans one of the two defer attributes when the configuration leaves it out:
-// null when the configuration sets the other one, else the current value, or, for a new
-// agent environment, unknown, as Paradime sets it to the default Bolt environment.
 type deferTarget struct {
 	other string
 }
@@ -484,7 +465,7 @@ func (m deferTarget) PlanModifyString(ctx context.Context, req planmodifier.Stri
 	case !envType.IsUnknown() && envType.ValueString() != client.EnvironmentTypeAgent:
 		resp.PlanValue = types.StringNull()
 	case req.State.Raw.IsNull():
-		// A new agent environment: Paradime picks the target.
+		// Paradime defers a new agent environment to the default Bolt environment.
 		resp.PlanValue = types.StringUnknown()
 	default:
 		resp.PlanValue = req.StateValue

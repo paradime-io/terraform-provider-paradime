@@ -25,7 +25,6 @@ func TestDeployBoltSchedulesAction(t *testing.T) {
 			config: `branch = "origin/main"`,
 			jobs:   1,
 		},
-		// With no repository there is no YAML to read: the API schedules deploy alone.
 		"no repository": {
 			jobs: 1,
 		},

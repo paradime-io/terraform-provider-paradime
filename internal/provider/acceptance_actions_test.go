@@ -7,9 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// TestAccDeployBoltSchedules checks that the deploy action surfaces Paradime's refusal of a
-// branch the schedules don't deploy from. The deploy's own outcome is tested against the
-// fake API.
 func TestAccDeployBoltSchedules(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { accPreCheck(t) },

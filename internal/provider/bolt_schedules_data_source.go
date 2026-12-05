@@ -14,7 +14,6 @@ import (
 
 var _ datasource.DataSourceWithConfigure = (*boltSchedulesDataSource)(nil)
 
-// NewBoltSchedulesDataSource builds the paradime_bolt_schedules data source.
 func NewBoltSchedulesDataSource() datasource.DataSource { return &boltSchedulesDataSource{} }
 
 type boltSchedulesDataSource struct{ client *client.Client }

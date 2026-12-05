@@ -11,7 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// agentConfig declares paradime_dinoai_agent.<name> with the required fields and body.
 func agentConfig(name, body string) string {
 	return `
 resource "paradime_dinoai_agent" "` + name + `" {
@@ -99,7 +98,6 @@ func TestDinoAIAgentLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// Every setting changes in place.
 				Config: api.providerConfig() + agentConfig("main", full),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
@@ -132,7 +130,6 @@ func TestDinoAIAgentLifecycle(t *testing.T) {
 				ImportStateVerify: true,
 			},
 			{
-				// Changed outside Terraform: Terraform sets it back.
 				PreConfig: func() {
 					api.do(func() {
 						a := api.agents()["analyst"]
@@ -147,7 +144,6 @@ func TestDinoAIAgentLifecycle(t *testing.T) {
 				Check: resource.TestCheckResourceAttr(addr, "name", "Analyst"),
 			},
 			{
-				// Leaving settings out clears them: the update replaces the whole definition.
 				Config: api.providerConfig() + agentConfig("main", `
   slug = "analyst"
   name = "Analyst"
@@ -178,7 +174,6 @@ func TestDinoAIAgentLifecycle(t *testing.T) {
 				Check: api.expectAgents(t, "analyst-2"),
 			},
 			{
-				// Deleted outside Terraform: Terraform creates it again.
 				PreConfig: func() { api.do(func() { delete(api.agents(), "analyst-2") }) },
 				Config: api.providerConfig() + agentConfig("main", `
   slug = "analyst-2"
@@ -193,7 +188,6 @@ func TestDinoAIAgentLifecycle(t *testing.T) {
 	})
 }
 
-// Left out, the slug is made by Paradime, and kept.
 func TestDinoAIAgentMintedSlug(t *testing.T) {
 	api := newFakeAPI(t)
 	const addr = "paradime_dinoai_agent.main"
@@ -231,7 +225,6 @@ func TestDinoAIAgentExisting(t *testing.T) {
 		ProtoV6ProviderFactories: testProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// Even with the same settings, Paradime would return the agent: refuse to take it over.
 				Config:      api.providerConfig() + agentConfig("main", `slug = "analyst"`+"\n"+`name = "Analyst"`),
 				ExpectError: regexp.MustCompile(`(?s)already exists.*terraform import <address> analyst`),
 			},
@@ -247,7 +240,6 @@ func TestDinoAIAgentExisting(t *testing.T) {
 				ExpectError:   regexp.MustCompile(`(?s)Can't import a DinoAI agent from code`),
 			},
 			{
-				// An agent Paradime holds can be imported, and then managed.
 				Config:             api.providerConfig() + agentConfig("main", `slug = "analyst"`+"\n"+`name = "Analyst"`),
 				ResourceName:       "paradime_dinoai_agent.main",
 				ImportState:        true,
@@ -264,7 +256,6 @@ func TestDinoAIAgentExisting(t *testing.T) {
 	})
 }
 
-// A sync from code replaces an agent Terraform manages: Terraform lets it go.
 func TestDinoAIAgentTakenOverByCode(t *testing.T) {
 	api := newFakeAPI(t)
 	config := api.providerConfig() + agentConfig("main", `slug = "analyst"`+"\n"+`name = "Analyst"`)
@@ -315,7 +306,6 @@ resource "paradime_environment" "agent" {
 				Check:  resource.TestCheckResourceAttr(addr, "environment", "triage"),
 			},
 			{
-				// The agent's environment was cleared outside Terraform: Terraform sets it again.
 				PreConfig: func() { api.do(func() { delete(api.agents()["analyst"].Spec, "environment") }) },
 				Config:    config(`environment = paradime_environment.agent.slug`),
 				ConfigPlanChecks: resource.ConfigPlanChecks{

@@ -66,7 +66,6 @@ func TestAPIKeyRequests(t *testing.T) {
 	if _, ok := input["expiresAt"]; ok {
 		t.Errorf("workspace key input = %v", input)
 	}
-	// Reads name the workspace in the query, so a deleted one is NOT_FOUND.
 	if h := list.header.Get(WorkspaceHeader); h != "" || list.variables["workspaceUid"] != "ws-default" {
 		t.Errorf("apiKeys read: header %q, variable %v", h, list.variables["workspaceUid"])
 	}

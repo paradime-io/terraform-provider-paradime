@@ -28,10 +28,8 @@ type Workspace struct {
 	ScheduleDeploymentBranch *string  `json:"scheduleDeploymentBranch"`
 }
 
-// GetWorkspace reads a workspace; uid empty reads the key's workspace, or the one a
-// company token targets. Nil when the server returned none. A uid is sent as an argument,
-// not in X-Paradime-Workspace: so a deleted workspace is NOT_FOUND, where the header would
-// make it MISSING_CAPABILITY.
+// GetWorkspace reads a workspace; uid empty reads the key's own workspace. Nil when the
+// server returned none.
 func (c *Client) GetWorkspace(ctx context.Context, uid string) (*Workspace, error) {
 	var data struct {
 		Workspace *Workspace `json:"workspace"`
@@ -51,8 +49,7 @@ func (c *Client) GetWorkspace(ctx context.Context, uid string) (*Workspace, erro
 }
 
 // CreateWorkspace creates a workspace and gives the calling company key access to it.
-// Creating one with the same name and settings again returns the same workspace. dbtVersion
-// empty takes the latest.
+// dbtVersion empty takes the latest.
 func (c *Client) CreateWorkspace(ctx context.Context, name, dbtVersion string) (*Workspace, error) {
 	input := map[string]any{"name": name}
 	if dbtVersion != "" {
@@ -61,9 +58,8 @@ func (c *Client) CreateWorkspace(ctx context.Context, name, dbtVersion string) (
 	return c.mutateWorkspace(ctx, "createWorkspace", input)
 }
 
-// UpdateWorkspace changes a workspace. set holds the fields to send by GraphQL name: name,
-// dbtVersion, dbtPartialParsing, defaultBranch, scheduleDeploymentBranch. A nil value sends
-// null, which clears a branch.
+// UpdateWorkspace changes a workspace. set holds the fields to send by GraphQL name; a nil
+// value sends null, which clears a branch.
 func (c *Client) UpdateWorkspace(ctx context.Context, uid string, set map[string]any) (*Workspace, error) {
 	input := map[string]any{"workspaceUid": uid}
 	for k, v := range set {
@@ -72,8 +68,7 @@ func (c *Client) UpdateWorkspace(ctx context.Context, uid string, set map[string
 	return c.mutateWorkspace(ctx, "updateWorkspace", input)
 }
 
-// DeleteWorkspace deletes a workspace. Deleting it again is not an error; the account's
-// last workspace can't be deleted.
+// DeleteWorkspace deletes a workspace; deleting it again is not an error.
 func (c *Client) DeleteWorkspace(ctx context.Context, uid string) error {
 	_, err := c.mutateWorkspace(ctx, "deleteWorkspace", map[string]any{"workspaceUid": uid})
 	return err

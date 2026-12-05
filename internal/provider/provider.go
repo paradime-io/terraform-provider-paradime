@@ -29,7 +29,6 @@ var (
 	_ provider.ProviderWithActions = (*paradimeProvider)(nil)
 )
 
-// New returns a function that builds the provider, for providerserver.Serve.
 func New(version string) func() provider.Provider {
 	return func() provider.Provider {
 		return &paradimeProvider{version: version}

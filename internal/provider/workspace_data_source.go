@@ -13,7 +13,6 @@ import (
 
 var _ datasource.DataSourceWithConfigure = (*workspaceDataSource)(nil)
 
-// NewWorkspaceDataSource builds the paradime_workspace data source.
 func NewWorkspaceDataSource() datasource.DataSource { return &workspaceDataSource{} }
 
 type workspaceDataSource struct{ client *client.Client }

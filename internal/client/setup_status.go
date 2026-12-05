@@ -8,7 +8,6 @@ const productReadinessFields = `
 	missingSuggested
 `
 
-// setupStatusFields selects what WORKSPACE_SETUP_STATUS_FIELDS selects in the SDK.
 const setupStatusFields = `
 	isComplete
 	steps {
@@ -59,8 +58,7 @@ type ProductReadiness struct {
 	MissingSuggested []string `json:"missingSuggested"`
 }
 
-// GetSetupStatus reads a workspace's onboarding checklist; nil when the server returned
-// none. Reading it changes nothing.
+// GetSetupStatus reads a workspace's onboarding checklist; nil when the server returned none.
 func (c *Client) GetSetupStatus(ctx context.Context, workspaceUID string) (*SetupStatus, error) {
 	var data struct {
 		Workspace *struct {

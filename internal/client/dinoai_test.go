@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// An update sends the whole definition: false writes and empty tool lists are sent, and
-// unset fields are left out, which clears them.
 func TestUpdateDinoAIAgentSendsTheDefinition(t *testing.T) {
 	srv, calls := serve(t, reply(200, `{"data":{"updateDinoAiAgentDefinition":{"dinoAiAgentDefinition":{
 		"slug":"a","name":"A","source":"UI","environment":null,

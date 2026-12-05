@@ -32,14 +32,12 @@ var (
 	_ resource.ResourceWithValidateConfig = (*gitRepositoryResource)(nil)
 )
 
-// gitJobPollInterval is how often the provider reads a connect job; gitJobTimeout is how
-// long it waits for one. Paradime fails a connect job after 5 minutes.
+// Paradime fails a connect job after 5 minutes.
 var (
 	gitJobPollInterval = 3 * time.Second
 	gitJobTimeout      = 10 * time.Minute
 )
 
-// NewGitRepositoryResource builds the paradime_git_repository resource.
 func NewGitRepositoryResource() resource.Resource {
 	return &gitRepositoryResource{}
 }
@@ -87,8 +85,7 @@ var (
 	gitlabAppAttrTypes = map[string]attr.Type{"base_url": types.StringType, "project_id": types.StringType}
 )
 
-// sshGitURI follows the backend's strict SSH URI rule (core/git/git.py): `user@host:path`
-// or `ssh://user@host[:port]/path`, with no shell characters in the path.
+// sshGitURI matches `user@host:path` or `ssh://user@host[:port]/path`, with no shell characters in the path.
 var sshGitURI = func() *regexp.Regexp {
 	userHost := `(?:[A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9.-]*`
 	pathChar := "[^\\s'\"\\\\`$;|&<>]"
@@ -247,7 +244,6 @@ func bothOrNeither(diags *diag.Diagnostics, block, aName string, a types.String,
 		fmt.Sprintf("Set both `%s` and `%s`, or neither to move the workspace's current repository.", aName, bName))
 }
 
-// objectAs reads a known, non-null object into T.
 func objectAs[T any](ctx context.Context, obj types.Object, diags *diag.Diagnostics) (T, bool) {
 	var v T
 	if obj.IsNull() || obj.IsUnknown() {
@@ -257,7 +253,6 @@ func objectAs[T any](ctx context.Context, obj types.Object, diags *diag.Diagnost
 	return v, !diags.HasError()
 }
 
-// connection is what the plan connects.
 func (m *gitRepositoryModel) connection(ctx context.Context, force bool) (client.GitConnection, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	var c client.GitConnection
@@ -275,9 +270,7 @@ func (m *gitRepositoryModel) connection(ctx context.Context, force bool) (client
 	return c, diags
 }
 
-// otherRepository describes the repository the workspace has when it isn't the one the
-// connection names; empty when it is, or the connection names none (it moves the current
-// one to an App).
+// otherRepository describes the workspace's repository when the connection names another one; else it is empty.
 func otherRepository(repo *client.GitRepository, c client.GitConnection) string {
 	if !repo.IsConnected() {
 		return ""
@@ -317,8 +310,7 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// A workspace has one repository, and connecting another replaces it: refuse to replace
-	// one this resource didn't connect.
+	// Connecting a repository replaces the workspace's current one.
 	current, err := r.client.GetGitRepository(ctx, uid)
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the workspace's git repository", err)
@@ -336,7 +328,6 @@ func (r *gitRepositoryResource) Create(ctx context.Context, req resource.CreateR
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// connect connects the repository, waits for the clone, and reads the result into m.
 func (r *gitRepositoryResource) connect(ctx context.Context, m *gitRepositoryModel, connection client.GitConnection, diags *diag.Diagnostics) bool {
 	uid := m.ID.ValueString()
 	_, job, err := r.client.ConnectGitRepository(ctx, uid, connection)
@@ -345,8 +336,6 @@ func (r *gitRepositoryResource) connect(ctx context.Context, m *gitRepositoryMod
 		return false
 	}
 	if job != nil {
-		// The clone runs in a job: wait for it, since the apply should fail when Paradime
-		// can't clone the repository, and what follows needs the clone.
 		tflog.Info(ctx, "Waiting for Paradime to clone the repository", map[string]any{"job": job.ID})
 		waitCtx, cancel := context.WithTimeout(ctx, gitJobTimeout)
 		defer cancel()
@@ -401,7 +390,7 @@ func (r *gitRepositoryResource) Update(ctx context.Context, req resource.UpdateR
 		return
 	}
 	plan.ID = state.ID
-	// The configuration names the workspace's repository: replace a clone of another one.
+	// Force: replace a clone of another repository.
 	connection, diags := plan.connection(ctx, true)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
@@ -417,14 +406,11 @@ func (r *gitRepositoryResource) Delete(_ context.Context, _ resource.DeleteReque
 		"Paradime can't disconnect a workspace's repository. It was removed from the Terraform state and stays connected; it goes when its workspace is deleted.")
 }
 
-// ImportState takes the workspace's uid.
 func (r *gitRepositoryResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importSingleton(ctx, r.client, req, resp)
 }
 
-// fromAPI copies the repository into m. prior is what Terraform holds: values Paradime
-// stores in another form (a URI or folder it tidied, ids left out to move the current
-// repository to an App, a GitLab base URL it doesn't return) keep prior's.
+// fromAPI keeps prior's values that Paradime stores in another form or doesn't return.
 func (m *gitRepositoryModel) fromAPI(ctx context.Context, repo *client.GitRepository, prior *gitRepositoryModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	m.Mode = types.StringValue(repo.Mode)
@@ -448,8 +434,7 @@ func (m *gitRepositoryModel) fromAPI(ctx context.Context, repo *client.GitReposi
 	var d diag.Diagnostics
 	switch repo.Mode {
 	case client.GitModeDeployKey:
-		// A repository saved but not cloned reads as no deploy key connection, so the plan
-		// connects it again.
+		// A repository saved but not cloned reads as unconnected, so the plan connects it again.
 		if repo.State == client.GitStatePendingValidation {
 			break
 		}
@@ -488,14 +473,12 @@ func (m *gitRepositoryModel) fromAPI(ctx context.Context, repo *client.GitReposi
 
 var legacyAzureSSH = regexp.MustCompile(`^[^@\s]+@vs-ssh\.visualstudio\.com:v3/`)
 
-// sameGitURI reports whether Paradime stores uri as stored: it trims it, and moves legacy
-// Azure DevOps URIs to the current host.
+// sameGitURI reports whether Paradime stores uri as stored: trimmed, with legacy Azure DevOps hosts moved.
 func sameGitURI(uri, stored string) bool {
 	return legacyAzureSSH.ReplaceAllString(strings.TrimSpace(uri), "git@ssh.dev.azure.com:v3/") == stored
 }
 
-// tidyDbtProjectDir is the folder Paradime stores for dir, as
-// tidy_user_input_dbt_project_dir in the backend; empty for the repository's root.
+// tidyDbtProjectDir returns the folder Paradime stores for dir; empty for the repository's root.
 func tidyDbtProjectDir(dir string) (string, error) {
 	dir = strings.TrimSuffix(strings.TrimSpace(dir), "dbt_project.yml")
 	var parts []string

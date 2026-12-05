@@ -17,7 +17,6 @@ resource "paradime_consumption_budget" "main" {
 `
 }
 
-// budget returns the fake's budget of a target key; nil when it has none.
 func (f *fakeAPI) budget(scope, ws, user, agent string) *fakeBudget {
 	var b *fakeBudget
 	f.do(func() { b = fakeBudgets(f).budgets[fakeBudgetKey("DINOAI_CREDITS", scope, ws, user, agent)] })
@@ -63,7 +62,6 @@ func TestConsumptionBudgetLifecycle(t *testing.T) {
 				),
 			},
 			{
-				// 0 stops all spend: an update in place.
 				Config: config("0"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
@@ -77,7 +75,6 @@ func TestConsumptionBudgetLifecycle(t *testing.T) {
 				ImportStateVerify: true,
 			},
 			{
-				// Changed in Paradime: Terraform sets it back.
 				PreConfig: func() {
 					b := api.budget("ALL_AGENTS", "ws-1", "", "")
 					api.do(func() { b.MonthlyAllowance = 99 })
@@ -94,7 +91,6 @@ func TestConsumptionBudgetLifecycle(t *testing.T) {
 				},
 			},
 			{
-				// Deleted in Paradime: Terraform sets it again.
 				PreConfig: func() {
 					api.do(func() { fakeBudgets(api).budgets = map[string]*fakeBudget{} })
 				},
@@ -130,11 +126,10 @@ func TestConsumptionBudgetAgent(t *testing.T) {
 				ImportState:       true,
 				ImportStateId:     "ws-1/AGENT/triage",
 				ImportStateVerify: true,
-				// The import names the workspace; the configuration takes the provider's.
+				// The import sets workspace_uid; the configuration leaves it to the provider.
 				ImportStateVerifyIgnore: []string{"workspace_uid"},
 			},
 			{
-				// Another agent is another budget.
 				Config: config("review"),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionDestroyBeforeCreate)},
@@ -154,7 +149,6 @@ func TestConsumptionBudgetAgent(t *testing.T) {
 	})
 }
 
-// A WORKSPACE budget names its workspace; a company token sends no workspace header.
 func TestConsumptionBudgetWorkspaceAndPlatform(t *testing.T) {
 	api := newFakeAPI(t)
 	api.addWorkspace("ws-2")
@@ -186,8 +180,7 @@ resource "paradime_consumption_budget" "agents" {
 						t.Errorf("budgets not set")
 					}
 					api.do(func() {
-						// PLATFORM and WORKSPACE are named without a workspace header; ALL_AGENTS
-						// targets its workspace through it.
+						// PLATFORM and WORKSPACE go without a workspace header, ALL_AGENTS with one.
 						headers := map[string]int{}
 						for _, h := range api.workspaceHeaders["adminSetConsumptionBudget"] {
 							headers[h]++
@@ -212,7 +205,6 @@ resource "paradime_consumption_budget" "agents" {
 				ImportStateVerify: true,
 			},
 			{
-				// The workspace was deleted, and its budgets with it: only the company's is left.
 				PreConfig: func() {
 					api.do(func() {
 						api.workspaces["ws-2"].Deleted = true
@@ -314,7 +306,6 @@ func TestConsumptionBudgetErrors(t *testing.T) {
   monthly_allowance = 1
 `, `value must be one of`),
 			{
-				// The provider has no workspace: a WORKSPACE budget names one.
 				Config: budgetConfig(api, `
   scope             = "WORKSPACE"
   monthly_allowance = 1
@@ -322,7 +313,6 @@ func TestConsumptionBudgetErrors(t *testing.T) {
 				ExpectError: regexp.MustCompile(`names its workspace`),
 			},
 			{
-				// A budget set outside Terraform is not taken over.
 				PreConfig: func() {
 					api.do(func() {
 						fakeBudgets(api).budgets[fakeBudgetKey("DINOAI_CREDITS", "ALL_AGENTS", "ws-1", "", "")] = &fakeBudget{
@@ -337,7 +327,6 @@ func TestConsumptionBudgetErrors(t *testing.T) {
 				ExpectError: regexp.MustCompile(`(?s)already has a monthly budget.*terraform\s+import\s+<address>\s+ALL_AGENTS`),
 			},
 			{
-				// A key not granted every workspace can't set the company's budget.
 				PreConfig: func() {
 					api.do(func() {
 						fakeBudgets(api).budgets = map[string]*fakeBudget{}

@@ -9,8 +9,7 @@ import (
 // AlertCategoryBoltSystem is the alerts Paradime sends about Bolt schedules and their runs.
 const AlertCategoryBoltSystem = "BOLT_SYSTEM"
 
-// IsSlackUserID reports whether id is a Slack user id rather than a channel id. Paradime
-// stores both in one list and tells them apart by this prefix when it reads them back.
+// IsSlackUserID reports whether id is a Slack user id rather than a channel id.
 func IsSlackUserID(id string) bool {
 	return strings.HasPrefix(id, "U") || strings.HasPrefix(id, "W")
 }
@@ -44,8 +43,7 @@ type AlertNotifications struct {
 	Email    *EmailAlertDestination `json:"email"`
 }
 
-// GetAlertNotifications reads where one category of a workspace's alerts goes; nil when the
-// server returned none.
+// GetAlertNotifications reads where one category of a workspace's alerts goes; nil when there is none.
 func (c *Client) GetAlertNotifications(ctx context.Context, workspaceUID, category string) (*AlertNotifications, error) {
 	var data struct {
 		Workspace *struct {
@@ -68,17 +66,15 @@ func (c *Client) GetAlertNotifications(ctx context.Context, workspaceUID, catego
 	return data.Workspace.AlertNotifications, nil
 }
 
-// SetAlertNotificationsInput routes one category of a workspace's alerts. A destination
-// left nil keeps its value; one given replaces it, so empty lists remove every Slack
-// destination.
+// SetAlertNotificationsInput routes one category of a workspace's alerts. A nil destination
+// keeps its value.
 type SetAlertNotificationsInput struct {
 	Category string
 	Slack    *SlackAlertDestination
 	Email    *bool
 }
 
-// SetAlertNotifications sets where one category of a workspace's alerts goes. Slack ids are
-// refused while Slack is not connected to the account.
+// SetAlertNotifications sets where one category of a workspace's alerts goes.
 func (c *Client) SetAlertNotifications(ctx context.Context, workspaceUID string, input SetAlertNotificationsInput) (*AlertNotifications, error) {
 	body := map[string]any{"category": input.Category}
 	if input.Slack != nil {
@@ -114,7 +110,6 @@ func (c *Client) SetAlertNotifications(ctx context.Context, workspaceUID string,
 	return data.SetAlertNotifications.AlertNotifications, nil
 }
 
-// nonNil sends a nil list as an empty one.
 func nonNil(list []string) []string {
 	if list == nil {
 		return []string{}

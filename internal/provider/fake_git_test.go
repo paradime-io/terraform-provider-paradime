@@ -9,10 +9,6 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's git repositories, deploy keys, Admin jobs and setup status. Their rules
-// follow business_logic/external_api/admin/git.py, jobs.py and setup_status.py in the
-// backend.
-
 func init() {
 	fakeAccountHandlers = append(fakeAccountHandlers, (*fakeAPI).handleGitQueries)
 	fakeWorkspaceHandlers = append(fakeWorkspaceHandlers, (*fakeAPI).handleGitMutations)
@@ -29,7 +25,6 @@ const (
 	fakeGitLabBaseURL    = "https://gitlab.com"
 )
 
-// fakeGit is a workspace's repository and deploy key.
 type fakeGit struct {
 	Key                            string
 	Mode                           string
@@ -52,15 +47,12 @@ type fakeJob struct {
 	finish  func() *fakeError
 }
 
-// fakeRemote is a repository on a git host: the deploy keys it holds (true for write
-// access) and the folders that hold dbt_project.yml ("" for the root).
+// fakeRemote holds a repository's deploy keys (true for write access) and dbt project folders ("" for the root).
 type fakeRemote struct {
 	Keys    map[string]bool
 	DbtDirs map[string]bool
 }
 
-// fakeGitHost holds the repositories outside Paradime: on GitHub and GitLab, the GitHub
-// App installations linked to the company, and the GitLab projects its connection reaches.
 type fakeGitHost struct {
 	Remotes       map[string]*fakeRemote
 	Installations map[string]map[string]string // installation id -> repository id -> URI
@@ -88,8 +80,6 @@ func (f *fakeAPI) gitHost() *fakeGitHost {
 	return host.(*fakeGitHost)
 }
 
-// authorize adds a deploy key with write access to a remote, as a git host's deploy key
-// settings do.
 func (f *fakeAPI) authorize(uri, key string) {
 	f.do(func() { f.gitHost().Remotes[uri].Keys[key] = true })
 }
@@ -100,8 +90,7 @@ func gitOf(ws *fakeWorkspace) *fakeGit {
 	})
 }
 
-// handleGitQueries answers the queries on workspace(workspaceUid:), which a uid argument
-// sends with no workspace header.
+// handleGitQueries answers workspace(workspaceUid:) queries, which carry no workspace header.
 func (f *fakeAPI) handleGitQueries(op, header string, variables map[string]any) (any, *fakeError, bool) {
 	switch op {
 	case "adminGitRepository", "adminGitDeployKey", "adminWorkspaceSetupStatus":
@@ -122,7 +111,7 @@ func (f *fakeAPI) handleGitQueries(op, header string, variables map[string]any) 
 	g := gitOf(ws)
 	switch op {
 	case "adminGitDeployKey":
-		// Reading the key creates the first one, for a key holding git:write.
+		// Reading the key creates the first one.
 		if g.Key == "" {
 			g.Key = f.newDeployKey(uid)
 		}
@@ -418,7 +407,6 @@ func (f *fakeAPI) connectGitLabApp(g *fakeGit, input map[string]any) *fakeError 
 	return nil
 }
 
-// setupStatus builds the checklist from what the fake holds.
 func (f *fakeAPI) setupStatus(ws *fakeWorkspace, g *fakeGit) map[string]any {
 	type step struct {
 		name, status, env, detail, url string

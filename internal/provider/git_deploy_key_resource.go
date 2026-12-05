@@ -23,7 +23,6 @@ var (
 	_ resource.ResourceWithModifyPlan  = (*gitDeployKeyResource)(nil)
 )
 
-// NewGitDeployKeyResource builds the paradime_git_deploy_key resource.
 func NewGitDeployKeyResource() resource.Resource {
 	return &gitDeployKeyResource{}
 }
@@ -81,7 +80,6 @@ func (r *gitDeployKeyResource) Configure(_ context.Context, req resource.Configu
 	r.client = clientFrom(req.ProviderData, &resp.Diagnostics)
 }
 
-// ModifyPlan shows a new public key when the rotation trigger changes.
 func (r *gitDeployKeyResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return
@@ -120,7 +118,6 @@ func (r *gitDeployKeyResource) Create(ctx context.Context, req resource.CreateRe
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// read sets m's public key; false when it fails.
 func (r *gitDeployKeyResource) read(ctx context.Context, m *gitDeployKeyModel, diags *diag.Diagnostics) bool {
 	key, err := r.client.GetGitDeployKey(ctx, m.ID.ValueString())
 	if err != nil {
@@ -168,8 +165,7 @@ func (r *gitDeployKeyResource) Update(ctx context.Context, req resource.UpdateRe
 		}
 		return
 	}
-	// The workspace's repository uses the key: Paradime refuses to rotate it without force.
-	// The configuration asked for a new key, and the apply adds it where public_key goes.
+	// Paradime refuses to rotate a key in use without force.
 	key, err := r.client.RotateGitDeployKey(ctx, state.ID.ValueString(), true)
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not rotate the deploy key", err)
@@ -185,7 +181,6 @@ func (r *gitDeployKeyResource) Delete(_ context.Context, _ resource.DeleteReques
 			"Remove it from the git host to revoke its access.")
 }
 
-// ImportState takes the workspace's uid.
 func (r *gitDeployKeyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	importSingleton(ctx, r.client, req, resp)
 }

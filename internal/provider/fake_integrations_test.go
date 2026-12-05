@@ -9,27 +9,17 @@ import (
 	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
-// The fake's credential-based integrations. Their rules follow
-// business_logic/external_api/admin/integrations.py and core/integration/credentials/ in
-// the backend: credentials are tested before they are saved, a secret left out keeps the
-// saved one unless an endpoint setting changes, and the same input again saves nothing.
-//
-// The fake's integrations refuse any value containing "refused", as the integration would
-// refuse bad credentials.
-
 type fakeIntegration struct {
-	// Settings holds the non-secret settings as saved, Secrets the secrets, by GraphQL name.
+	// Settings and Secrets are keyed by GraphQL name.
 	Settings  map[string]any
 	Secrets   map[string]string
 	UpdatedAt string
 }
 
-// fakeIntegrations returns ws's connected integrations, by IntegrationName.
 func fakeIntegrations(ws *fakeWorkspace) map[string]*fakeIntegration {
 	return extState(ws, "integrations", func() map[string]*fakeIntegration { return map[string]*fakeIntegration{} })
 }
 
-// fakeIntegrationSaves counts the saves, to name each save's updatedAt.
 var fakeIntegrationSaves int
 
 func init() {
@@ -92,8 +82,7 @@ func fakeIntegrationsByEnum() []integrationSpec {
 	return specs
 }
 
-// fakeCheckIntegration validates and tests config as _checked does in the backend, and
-// returns the complete credentials, with omitted secrets kept from the saved ones.
+// fakeCheckIntegration validates and tests config, keeping omitted secrets from the saved ones.
 func fakeCheckIntegration(ws *fakeWorkspace, config map[string]any) (*integrationSpec, *fakeIntegration, *fakeError) {
 	if len(config) != 1 {
 		return nil, nil, &fakeError{client.CodeValidationFailed, "Set exactly one of: looker, fivetran, datadog, tableau, power_bi, datahub, sigma, thoughtspot, lightdash, omni, metabase, airbyte, hightouch, new_relic, pagerduty, incident_io, rootly."}
@@ -188,7 +177,6 @@ func fakeCheckIntegration(ws *fakeWorkspace, config map[string]any) (*integratio
 	return spec, complete, nil
 }
 
-// fakeIntegrationNode renders an integration as the API does.
 func fakeIntegrationNode(ws *fakeWorkspace, spec integrationSpec) map[string]any {
 	saved := fakeIntegrations(ws)[spec.enum]
 	if saved == nil {

@@ -17,7 +17,6 @@ type recorded struct {
 	variables map[string]any
 }
 
-// serve answers each request with the next reply: status and JSON body.
 func serve(t *testing.T, replies ...func(w http.ResponseWriter)) (*httptest.Server, *[]recorded) {
 	t.Helper()
 	var calls []recorded
@@ -85,8 +84,6 @@ func TestBearerAndWorkspaceHeaders(t *testing.T) {
 	if _, err := c.ListEnvironments(context.Background(), "ws-other", ""); err != nil {
 		t.Fatal(err)
 	}
-	// A workspace read by uid names it in the query, not the header: a deleted workspace is
-	// then NOT_FOUND rather than MISSING_CAPABILITY.
 	if _, err := c.GetWorkspace(context.Background(), "ws-other"); err != nil {
 		t.Fatal(err)
 	}

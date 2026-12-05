@@ -14,14 +14,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/tfversion"
 )
 
-// The tests in this file run against the provider's own workspace, PARADIME_WORKSPACE_UID,
-// as it is set up: a connected repository, connected integrations, members. They cover what
-// a new workspace can't. Each one leaves the workspace as it found it, but some change it
-// on the way, so they run only with PARADIME_ACC_EXISTING_WORKSPACE=1.
-//
-// TestAccExistingMember also needs PARADIME_ACC_MEMBER_EMAIL: an active member of the
-// workspace, not yourself, whose role it changes, and whom it deactivates and reactivates.
-
 const (
 	envExisting    = "PARADIME_ACC_EXISTING_WORKSPACE"
 	envMemberEmail = "PARADIME_ACC_MEMBER_EMAIL"
@@ -34,8 +26,6 @@ func existingPreCheck(t *testing.T) {
 	}
 }
 
-// existingCheck runs existingPreCheck before the test case is built, which reads the
-// workspace.
 func existingCheck(t *testing.T) {
 	if os.Getenv(resource.EnvTfAcc) == "" {
 		t.Skipf("%s must be set for acceptance tests", resource.EnvTfAcc)
@@ -43,9 +33,7 @@ func existingCheck(t *testing.T) {
 	existingPreCheck(t)
 }
 
-// TestAccExistingGitRepository imports the workspace's connected repository and deploy key,
-// and checks Terraform reads them as configured: no change is planned. Destroying them
-// only removes them from the state.
+// Needs PARADIME_ACC_EXISTING_WORKSPACE=1: it uses the provider's own workspace.
 func TestAccExistingGitRepository(t *testing.T) {
 	existingCheck(t)
 	ws := os.Getenv(envWorkspaceUID)
@@ -120,7 +108,6 @@ data "paradime_setup_status" "this" {}
 	})
 }
 
-// checkSetupStep checks the status of a step of a paradime_setup_status data source.
 func checkSetupStep(name, step, status string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs := s.RootModule().Resources[name]
@@ -140,9 +127,7 @@ func checkSetupStep(name, step, status string) resource.TestCheckFunc {
 	}
 }
 
-// TestAccExistingDeployBoltSchedules deploys the workspace's schedules from its repository.
-// The deploy must finish; schedules Paradime leaves out fail the action, naming each one,
-// and pass the test, since a workspace's schedules may well have mistakes in them.
+// Needs PARADIME_ACC_EXISTING_WORKSPACE=1: it uses the provider's own workspace.
 func TestAccExistingDeployBoltSchedules(t *testing.T) {
 	leftOut := regexp.MustCompile(`Paradime\s+left\s+out\s+\d+\s+of\s+the\s+\d+\s+schedules\s+it\s+read`)
 	resource.Test(t, resource.TestCase{
@@ -164,8 +149,7 @@ func TestAccExistingDeployBoltSchedules(t *testing.T) {
 	})
 }
 
-// TestAccExistingIntegrations imports every integration connected to the workspace, and
-// checks the settings Terraform reads are Paradime's.
+// Needs PARADIME_ACC_EXISTING_WORKSPACE=1: it uses the provider's own workspace.
 func TestAccExistingIntegrations(t *testing.T) {
 	existingCheck(t)
 	ws := os.Getenv(envWorkspaceUID)
@@ -229,8 +213,6 @@ func integrationByEnum(enum string) *integrationSpec {
 	return nil
 }
 
-// placeholderIntegration sets an integration's required fields to placeholders, enough for
-// the configuration an import needs to be valid.
 func placeholderIntegration(spec *integrationSpec) string {
 	var lines []string
 	for _, f := range spec.fields {
@@ -249,8 +231,7 @@ func placeholderIntegration(spec *integrationSpec) string {
 	return fmt.Sprintf("  %s = {\n%s\n  }", spec.name, strings.Join(lines, "\n"))
 }
 
-// TestAccExistingMember changes a member's role and back, then deactivates and reactivates
-// them, and leaves them as they were.
+// Needs PARADIME_ACC_EXISTING_WORKSPACE=1 and PARADIME_ACC_MEMBER_EMAIL, an active member other than you.
 func TestAccExistingMember(t *testing.T) {
 	existingCheck(t)
 	email := strings.ToLower(os.Getenv(envMemberEmail))
@@ -295,11 +276,9 @@ resource "paradime_user" "member" {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { existingPreCheck(t) },
 		ProtoV6ProviderFactories: testProviderFactories,
-		// removed blocks came in Terraform 1.7.
-		TerraformVersionChecks: []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_7_0)},
+		TerraformVersionChecks:   []tfversion.TerraformVersionCheck{tfversion.SkipBelow(tfversion.Version1_7_0)},
 		Steps: []resource.TestStep{
 			{
-				// Take over the member as they are.
 				Config: fmt.Sprintf("import {\n  to = paradime_user.member\n  id = %q\n}\n", email) + user(role),
 				ConfigPlanChecks: resource.ConfigPlanChecks{
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("paradime_user.member", plancheck.ResourceActionNoop)},
@@ -318,12 +297,10 @@ resource "paradime_user" "member" {
 				Check:  resource.TestCheckResourceAttr("paradime_user.member", "account_type", role),
 			},
 			{
-				// Destroying deactivates them.
 				Config: providerOnly,
 				Check:  status("DEACTIVATED"),
 			},
 			{
-				// Creating reactivates them, with the role.
 				Config: user(role),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("paradime_user.member", "status", "ACTIVE"),
@@ -331,7 +308,6 @@ resource "paradime_user" "member" {
 				),
 			},
 			{
-				// Forget them rather than deactivate them again.
 				Config: "removed {\n  from = paradime_user.member\n  lifecycle {\n    destroy = false\n  }\n}\n",
 				Check:  status("ACTIVE"),
 			},
@@ -339,5 +315,4 @@ resource "paradime_user" "member" {
 	})
 }
 
-// providerOnly is a configuration with no resources.
 const providerOnly = "# nothing\n"

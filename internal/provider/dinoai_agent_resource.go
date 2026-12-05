@@ -33,19 +33,14 @@ var (
 )
 
 var (
-	// notBlank refuses a value with nothing but whitespace, as Paradime does.
 	notBlank = regexp.MustCompile(`\S`)
-	// httpsURL is a Slack bot icon Paradime takes: https with a host. Paradime trims the
-	// URL; refuse whitespace so the stored URL equals the configured one.
 	httpsURL = regexp.MustCompile(`^https://[^\s/?#]+[^\s]*$`)
 )
 
-// fromCodeHint explains why Terraform can't manage an agent from `.dinoai/agents/`.
 const fromCodeHint = "It comes from `.dinoai/agents/` in the workspace's repository, by a sync from code, and Paradime " +
 	"refuses to change or delete it through the API: a later sync would undo the change. Change its YAML file " +
 	"instead, and leave it out of the Terraform configuration, or give this agent another slug."
 
-// NewDinoAIAgentResource builds the paradime_dinoai_agent resource.
 func NewDinoAIAgentResource() resource.Resource {
 	return &dinoAIAgentResource{}
 }
@@ -150,7 +145,6 @@ func toolGateSchema(what string) schema.SingleNestedAttribute {
 	}
 }
 
-// toolGate notes on the tools gate what Paradime does to it for delegation.
 func toolGate(a schema.SingleNestedAttribute) schema.SingleNestedAttribute {
 	a.MarkdownDescription += " An agent with delegates needs `invoke_agent`: Paradime adds it to the allowlist, or " +
 		"takes it out of the denylist, and leaves it when the delegates go. The provider ignores that difference: list " +
@@ -361,8 +355,7 @@ func (r *dinoAIAgentResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	ws := plan.WorkspaceUID.ValueString()
 
-	// Paradime returns an agent that holds the slug with the same settings in place of
-	// creating one: refuse to take one over, which a destroy would then delete.
+	// Paradime returns an existing agent with the same slug instead of creating one.
 	if isSet(plan.Slug) {
 		slug := plan.Slug.ValueString()
 		existing, err := r.client.GetDinoAIAgent(ctx, ws, slug)
@@ -420,7 +413,7 @@ func (r *dinoAIAgentResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 	if agent.FromCode() {
-		// Right after an import, the state holds only the slug.
+		// Name is null only right after an import.
 		if state.Name.IsNull() {
 			resp.Diagnostics.AddError("Can't import a DinoAI agent from code", fmt.Sprintf("Agent %q can't be managed with Terraform. %s", slug, fromCodeHint))
 			return
@@ -489,8 +482,6 @@ func (r *dinoAIAgentResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 }
 
-// ImportState takes the agent's slug, or `<workspace_uid>/<slug>` for a company token
-// managing another workspace than the provider's.
 func (r *dinoAIAgentResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	workspaceUID, slug, found := strings.Cut(req.ID, "/")
 	if !found {
@@ -521,10 +512,7 @@ func stringOr(s *string, fallback string) string {
 	return "`" + *s + "`"
 }
 
-// checkEnvironment checks that slug, when set, names an agent environment of the
-// workspace: Paradime saves any slug, but reads back no environment for one that names
-// none, which would leave a change in every plan. A key that can't read environments
-// skips the check.
+// checkEnvironment refuses a slug that names no agent environment: Paradime saves it but reads back none.
 func (r *dinoAIAgentResource) checkEnvironment(ctx context.Context, ws string, slug types.String, diags *diag.Diagnostics) bool {
 	if !isSet(slug) {
 		return true
@@ -553,22 +541,17 @@ func (r *dinoAIAgentResource) checkEnvironment(ctx context.Context, ws string, s
 	return false
 }
 
-// keepSentEnvironment keeps the environment slug just saved when Paradime reads back
-// none: the key can't read environments, as checkEnvironment found the slug otherwise.
 func keepSentEnvironment(m *dinoAIAgentModel, a *client.DinoAIAgent, sent types.String) {
 	if a.Environment == nil {
 		m.Environment = sent
 	}
 }
 
-// environmentUnreadable reports whether the agent environment slug can't be read with the
-// provider's key, so a null environment read from Paradime says nothing about it.
 func (r *dinoAIAgentResource) environmentUnreadable(ctx context.Context, ws, slug string) bool {
 	_, err := r.client.GetEnvironment(ctx, ws, slug, client.EnvironmentTypeAgent)
 	return client.HasCode(err, client.CodeMissingCapability)
 }
 
-// input builds the agent's definition from the plan. The slug is set only when known.
 func (m *dinoAIAgentModel) input(ctx context.Context) (client.DinoAIAgentInput, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	spec := client.DinoAIAgentSpec{
@@ -632,9 +615,6 @@ func toolGateInput(ctx context.Context, obj types.Object, diags *diag.Diagnostic
 	return &client.DinoAIToolGate{Mode: g.Mode.ValueString(), Names: names}
 }
 
-// fromAPI copies what the API returned into m. prior is the plan or state it replaces: the
-// provider keeps its choice of listing `invoke_agent` in `tools`, which Paradime adds and
-// removes with the agent's delegates.
 func (m *dinoAIAgentModel) fromAPI(ctx context.Context, a *client.DinoAIAgent, prior *dinoAIAgentModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	m.ID = types.StringValue(a.Slug)
@@ -700,9 +680,7 @@ func (m *dinoAIAgentModel) fromAPI(ctx context.Context, a *client.DinoAIAgent, p
 	return diags
 }
 
-// toolGateValue renders a tool gate. With a prior gate, `invoke_agent` is listed only when
-// the prior one lists it: Paradime adds it to the allowlist, and takes it out of the
-// denylist, of an agent with delegates, and leaves it when the delegates go.
+// toolGateValue lists `invoke_agent` only if prior did: Paradime adds and removes it with the agent's delegates.
 func toolGateValue(ctx context.Context, gate *client.DinoAIToolGate, prior types.Object, diags *diag.Diagnostics) types.Object {
 	if gate == nil {
 		return types.ObjectNull(toolGateAttrTypes)

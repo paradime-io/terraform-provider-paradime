@@ -35,7 +35,6 @@ var budgetScopes = []string{
 // noSurroundingSpace refuses values Paradime would save trimmed.
 var noSurroundingSpace = regexp.MustCompile(`^\S(?:.*\S)?$`)
 
-// NewConsumptionBudgetResource builds the paradime_consumption_budget resource.
 func NewConsumptionBudgetResource() resource.Resource {
 	return &consumptionBudgetResource{}
 }
@@ -156,7 +155,6 @@ func (r *consumptionBudgetResource) ValidateConfig(ctx context.Context, req reso
 	}
 }
 
-// target returns what m caps; an error when a WORKSPACE budget names no workspace.
 func (r *consumptionBudgetResource) target(m *consumptionBudgetModel) (client.BudgetTarget, error) {
 	target := client.BudgetTarget{
 		Scope:        m.Scope.ValueString(),
@@ -208,8 +206,7 @@ func (r *consumptionBudgetResource) Create(ctx context.Context, req resource.Cre
 	}
 	unit := plan.Unit.ValueString()
 
-	// setConsumptionBudget replaces an existing budget: refuse to take one over, which a
-	// destroy would then delete.
+	// Setting a budget silently overwrites an existing one.
 	existing, err := r.client.GetConsumptionBudget(ctx, unit, target)
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the consumption budget", err)
@@ -295,8 +292,6 @@ func (r *consumptionBudgetResource) Delete(ctx context.Context, req resource.Del
 	}
 }
 
-// ImportState takes `PLATFORM`, or `[<workspace_uid>/]<scope>` for `WORKSPACE` and
-// `ALL_AGENTS`, `[<workspace_uid>/]AGENT/<agent_slug>` or `[<workspace_uid>/]USER/<user_uid>`.
 func (r *consumptionBudgetResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.Split(req.ID, "/")
 	ws := ""

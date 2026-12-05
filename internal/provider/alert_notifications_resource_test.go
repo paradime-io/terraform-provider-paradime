@@ -10,7 +10,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// expectAlerts checks where the fake sends ws's alerts.
 func (f *fakeAPI) expectAlerts(t *testing.T, ws string, slack []string, admins bool) resource.TestCheckFunc {
 	return func(*terraform.State) error {
 		f.do(func() {
@@ -35,8 +34,7 @@ resource "paradime_alert_notifications" "this" {
 	}
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testProviderFactories,
-		// Destroying it resets Paradime's defaults.
-		CheckDestroy: api.expectAlerts(t, "ws-1", nil, false),
+		CheckDestroy:             api.expectAlerts(t, "ws-1", nil, false),
 		Steps: []resource.TestStep{
 			{
 				Config: config(`email_workspace_admins = true`),
@@ -49,7 +47,6 @@ resource "paradime_alert_notifications" "this" {
 				),
 			},
 			{
-				// Slack isn't connected: Paradime refuses Slack ids.
 				PreConfig:   func() { api.do(func() { api.account().slackDisconnected = true }) },
 				Config:      config(`slack_channel_ids = ["C0123456789"]`),
 				ExpectError: regexp.MustCompile(`(?s)VALIDATION_FAILED.*Slack\s+is\s+not\s+connected`),
@@ -77,7 +74,6 @@ resource "paradime_alert_notifications" "this" {
 				ImportStateVerify: true,
 			},
 			{
-				// Changed outside Terraform: set back.
 				PreConfig: func() {
 					api.do(func() { alertTargets(api.workspaces["ws-1"]).Slack = []string{"C999"} })
 				},
@@ -91,7 +87,6 @@ resource "paradime_alert_notifications" "this" {
 				Check: api.expectAlerts(t, "ws-1", []string{"C0123456789", "G0123456789", "U0123456789"}, false),
 			},
 			{
-				// Teams destinations, set in Paradime, rule out Slack ones.
 				PreConfig: func() {
 					api.do(func() { alertTargets(api.workspaces["ws-1"]).Teams = []string{"alerts"} })
 				},
@@ -101,7 +96,6 @@ resource "paradime_alert_notifications" "this" {
 				ExpectError: regexp.MustCompile(`Slack\s+or\s+Microsoft\s+Teams,\s+not\s+both`),
 			},
 			{
-				// Without Slack destinations, it works.
 				Config: config(`email_workspace_admins = true`),
 				Check:  api.expectAlerts(t, "ws-1", []string{}, true),
 			},
@@ -109,7 +103,6 @@ resource "paradime_alert_notifications" "this" {
 	})
 }
 
-// For a company token, the resource can target another workspace, and is imported by its uid.
 func TestAlertNotificationsOtherWorkspace(t *testing.T) {
 	api := newFakeAPI(t)
 	api.addWorkspace("ws-other")

@@ -11,8 +11,7 @@ const (
 	VariableScopeEnvironment = "ENVIRONMENT"
 )
 
-// VariableNamePattern is the rule a variable name follows (is_environment_variable_key_valid
-// in the backend). Names are case-sensitive.
+// VariableNamePattern is the rule a variable name follows; names are case-sensitive.
 const VariableNamePattern = `^[a-zA-Z_][a-zA-Z0-9_]*$`
 
 // Modes of setEnvironmentVariables.
@@ -33,12 +32,10 @@ const environmentVariableFields = `
 type EnvironmentVariable struct {
 	Name  string `json:"name"`
 	IsSet *bool  `json:"isSet"`
-	// UpdatedAt is when the variables of its scope were last written: a scope's variables
-	// are stored together.
+	// UpdatedAt is when any variable of its scope was last written.
 	UpdatedAt *string `json:"updatedAt"`
 }
 
-// variableScope sends the scope of environmentSlug: the workspace's when empty.
 func variableScope(input map[string]any, environmentSlug string) map[string]any {
 	if environmentSlug == "" {
 		input["scope"] = VariableScopeWorkspace
@@ -50,8 +47,7 @@ func variableScope(input map[string]any, environmentSlug string) map[string]any 
 }
 
 // ListEnvironmentVariables reads the names of the variables of a workspace, or of its
-// environment environmentSlug when not empty, ordered by name. NOT_FOUND when the workspace
-// has no such environment.
+// environment environmentSlug when not empty, ordered by name.
 func (c *Client) ListEnvironmentVariables(ctx context.Context, workspaceUID, environmentSlug string) ([]EnvironmentVariable, error) {
 	query := `
 		query adminEnvironmentVariables($workspaceUid: String, $scope: EnvironmentVariableScope, $environmentSlug: String, $first: Int, $after: String) {
@@ -82,9 +78,8 @@ func (c *Client) ListEnvironmentVariables(ctx context.Context, workspaceUID, env
 	})
 }
 
-// SetEnvironmentVariables writes variables, by name, in one scope; mode is
-// VariableModeMerge or VariableModeReplace. It returns the names it added, gave a new value
-// or deleted: none when the scope already held these values.
+// SetEnvironmentVariables writes variables in one scope and returns the names it added,
+// changed or deleted.
 func (c *Client) SetEnvironmentVariables(ctx context.Context, workspaceUID, environmentSlug string, values map[string]string, mode string) ([]string, error) {
 	list := make([]map[string]any, 0, len(values))
 	for name, value := range values {
@@ -115,8 +110,7 @@ func (c *Client) SetEnvironmentVariables(ctx context.Context, workspaceUID, envi
 	return data.SetEnvironmentVariables.ChangedNames, nil
 }
 
-// DeleteEnvironmentVariables deletes variables of one scope. Names that don't exist are
-// ignored. It returns the names that existed.
+// DeleteEnvironmentVariables deletes variables of one scope and returns the names that existed.
 func (c *Client) DeleteEnvironmentVariables(ctx context.Context, workspaceUID, environmentSlug string, names []string) ([]string, error) {
 	input := variableScope(map[string]any{"names": names}, environmentSlug)
 	var data struct {
@@ -143,9 +137,8 @@ func (c *Client) DeleteEnvironmentVariables(ctx context.Context, workspaceUID, e
 	return data.DeleteEnvironmentVariables.DeletedNames, nil
 }
 
-// RenameEnvironmentVariable renames a variable and keeps its value. CONFLICT when another
-// variable has newName; NOT_FOUND when neither name exists. When only newName exists, it
-// succeeds and changes nothing, so a retry is safe.
+// RenameEnvironmentVariable renames a variable and keeps its value. When only newName exists,
+// it succeeds and changes nothing.
 func (c *Client) RenameEnvironmentVariable(ctx context.Context, workspaceUID, environmentSlug, name, newName string) (*EnvironmentVariable, error) {
 	input := variableScope(map[string]any{"name": name, "newName": newName}, environmentSlug)
 	var data struct {

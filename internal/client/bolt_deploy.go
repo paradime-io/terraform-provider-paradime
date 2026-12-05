@@ -5,9 +5,7 @@ import (
 	"fmt"
 )
 
-// DeployBoltSchedules starts a job that reads the YAML schedules from the workspace's
-// schedule deployment branch and deploys them with the UI schedules. With a branch, a
-// deployment branch other than it is VALIDATION_FAILED before anything starts.
+// DeployBoltSchedules starts a job that deploys the YAML schedules of the schedule deployment branch.
 func (c *Client) DeployBoltSchedules(ctx context.Context, workspaceUID string, branch *string) (*Job, error) {
 	input := map[string]any{}
 	if branch != nil {
@@ -54,8 +52,7 @@ type DeployResult struct {
 	Schedules []DeployedSchedule `json:"schedules"`
 }
 
-// GetDeployResult reads the result of a succeeded deployBoltSchedules job, with every
-// schedule it read; nil when the job has none, as before it succeeds.
+// GetDeployResult reads the result of a succeeded deployBoltSchedules job; nil before it succeeds.
 func (c *Client) GetDeployResult(ctx context.Context, workspaceUID, jobID string) (*DeployResult, error) {
 	var result *DeployResult
 	schedules, err := collect(ctx, func(ctx context.Context, after *string) (*Connection[DeployedSchedule], error) {

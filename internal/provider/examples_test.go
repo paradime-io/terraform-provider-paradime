@@ -7,8 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
-// TestExamples applies the documented examples against the fake API, so the docs only
-// show configurations that work.
 func TestExamples(t *testing.T) {
 	t.Setenv("TF_VAR_snowflake_private_key", "-----BEGIN PRIVATE KEY-----")
 	t.Setenv("TF_VAR_bigquery_service_account_json", "{}")

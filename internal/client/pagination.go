@@ -2,7 +2,6 @@ package client
 
 import "context"
 
-// connectionFields selects a connection's paging fields, as CONNECTION_FIELDS in the SDK.
 const connectionFields = `
 	totalCount
 	pageInfo {
@@ -23,7 +22,6 @@ type Connection[T any] struct {
 	} `json:"pageInfo"`
 }
 
-// collect reads every page fetch returns, starting after no cursor.
 func collect[T any](ctx context.Context, fetch func(ctx context.Context, after *string) (*Connection[T], error)) ([]T, error) {
 	var all []T
 	var after *string

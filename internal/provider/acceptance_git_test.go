@@ -9,10 +9,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// The git acceptance tests can't add the deploy key to a real repository, so no
-// repository is ever connected: they check the deploy key, that Paradime refuses
-// repositories it can't clone, and the setup status of a new workspace.
-
+// Connects no repository: the test can't add the deploy key to one.
 func TestAccGitRepository(t *testing.T) {
 	ws := accName("git")
 	base := accWorkspace(ws) + `
@@ -64,21 +61,17 @@ resource "paradime_git_repository" "this" {
 				),
 			},
 			{
-				ResourceName:      "paradime_git_deploy_key.this",
-				ImportState:       true,
-				ImportStateIdFunc: importID("%s"),
-				ImportStateVerify: true,
-				// The import takes no trigger: it has none until the next apply.
+				ResourceName:            "paradime_git_deploy_key.this",
+				ImportState:             true,
+				ImportStateIdFunc:       importID("%s"),
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"rotation_trigger"},
 			},
 			{
-				// A repository that doesn't exist: the clone job fails, and the apply with it.
 				Config:      deployKey("git@github.com:paradime-io/tf-acc-no-such-repository.git"),
 				ExpectError: regexp.MustCompile(`(?s)CONNECTION_TEST_FAILED.*Permission\s+denied\s+\(publickey\)`),
 			},
 			{
-				// A public repository: GitHub refuses SSH with a key it doesn't know, even to
-				// clone, so the deploy key must be added to it.
 				Config:      deployKey("git@github.com:dbt-labs/jaffle_shop.git"),
 				ExpectError: regexp.MustCompile(`(?s)CONNECTION_TEST_FAILED.*Permission\s+denied\s+\(publickey\)`),
 			},
@@ -87,12 +80,10 @@ resource "paradime_git_repository" "this" {
 				ExpectError: regexp.MustCompile(`VALIDATION_FAILED`),
 			},
 			{
-				// Nothing was connected.
 				Config: fmt.Sprintf(base, "1"),
 				Check:  resource.TestCheckResourceAttr("data.paradime_setup_status.this", "steps.0.status", "MISSING"),
 			},
 			{
-				// A new trigger rotates the key.
 				Config: fmt.Sprintf(base, "2"),
 				Check: func(s *terraform.State) error {
 					key := s.RootModule().Resources["paradime_git_deploy_key.this"].Primary.Attributes["public_key"]

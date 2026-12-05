@@ -25,9 +25,7 @@ var (
 	_ resource.ResourceWithImportState = (*userResource)(nil)
 )
 
-// userEmail is an email Paradime takes (utils/email.py is_valid_email), lowercase as Paradime
-// stores it, and with no empty domain label: Paradime takes `name@example..com`, then fails
-// to send the invitation, with an INTERNAL error, and keeps it.
+// userEmail also refuses `name@example..com`, which Paradime takes but then can't send an invitation to.
 var userEmail = regexp.MustCompile(`^[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}$`)
 
 // grantableAccountTypes are the roles an API key can give.
@@ -41,7 +39,6 @@ func grantableAccountTypes() []string {
 	return types
 }
 
-// NewUserResource builds the paradime_user resource.
 func NewUserResource() resource.Resource {
 	return &userResource{}
 }
@@ -143,8 +140,7 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 	}
 	ws, email, role := plan.WorkspaceUID.ValueString(), plan.Email.ValueString(), plan.AccountType.ValueString()
 
-	// Paradime refuses to invite an email a user or a pending invitation holds. Tell a
-	// member from an invitee, and bring back a former member.
+	// Paradime refuses to invite an email a user or a pending invitation holds.
 	existing, err := r.client.FindUser(ctx, ws, email)
 	if err != nil {
 		apiError(&resp.Diagnostics, "Could not read the workspace's users", err)
@@ -161,13 +157,11 @@ func (r *userResource) Create(ctx context.Context, req resource.CreateRequest, r
 			fmt.Sprintf("%s already has a pending invitation to the workspace. Import it to manage it: `terraform import <address> %s`, or an `import` block.", email, userImportID(plan.WorkspaceUID, email)))
 		return
 	case existing != nil && existing.Status == client.UserStatusDeactivated && existing.UID != nil:
-		// Destroying the resource deactivates them again, as they were.
 		if user, err = r.client.ReactivateUser(ctx, ws, *existing.UID); err != nil {
 			apiError(&resp.Diagnostics, "Could not reactivate the former member", err)
 			return
 		}
 		if user.AccountType == nil || *user.AccountType != role {
-			// Save the reactivated member first, so a refused role leaves them in the state.
 			state := plan
 			state.fromAPI(user)
 			resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
@@ -201,8 +195,6 @@ func (r *userResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		apiError(&resp.Diagnostics, "Could not read the user", err)
 		return
 	}
-	// A deactivated member is gone, as after a destroy: creating the resource again
-	// reactivates them.
 	if user == nil || user.Status == client.UserStatusDeactivated {
 		resp.State.RemoveResource(ctx)
 		return
@@ -273,8 +265,6 @@ func (r *userResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 	}
 }
 
-// ImportState takes the user's email, or `<workspace_uid>/<email>` for a company token
-// managing another workspace than the provider's.
 func (r *userResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	workspaceUID, email, found := strings.Cut(req.ID, "/")
 	if !found {
@@ -298,7 +288,6 @@ func userImportID(workspaceUID types.String, email string) string {
 	return email
 }
 
-// fromAPI copies what the API returned into m, keeping the workspace.
 func (m *userResourceModel) fromAPI(u *client.User) {
 	if u.Email != nil {
 		m.ID = types.StringValue(*u.Email)
@@ -311,9 +300,6 @@ func (m *userResourceModel) fromAPI(u *client.User) {
 	m.FullName = stringPtrValue(u.FullName)
 }
 
-// invitationRole plans a change of role. Paradime changes only an active member's role: a
-// pending invitation's role can't change, so the plan fails; an expired invitation is sent
-// again with the new role, which replaces the resource.
 type invitationRole struct{}
 
 func (m invitationRole) Description(context.Context) string {

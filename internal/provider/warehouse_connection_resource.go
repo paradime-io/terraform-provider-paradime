@@ -32,7 +32,6 @@ var (
 	_ resource.ResourceWithValidateConfig = (*warehouseConnectionResource)(nil)
 )
 
-// NewWarehouseConnectionResource builds the paradime_warehouse_connection resource.
 func NewWarehouseConnectionResource() resource.Resource {
 	return &warehouseConnectionResource{}
 }
@@ -62,7 +61,6 @@ type warehouseConnectionModel struct {
 	ProfileConnection types.Object `tfsdk:"profile_connection"`
 }
 
-// adapters returns the adapter attributes by name.
 func (m *warehouseConnectionModel) adapters() map[string]*types.Object {
 	return map[string]*types.Object{
 		"snowflake": &m.Snowflake, "bigquery": &m.BigQuery, "databricks": &m.Databricks,
@@ -343,7 +341,6 @@ func (r *warehouseConnectionResource) Create(ctx context.Context, req resource.C
 		apiError(&resp.Diagnostics, "Could not create the warehouse connection", err)
 		return
 	}
-	// Save it right away, so a failure below leaves it in the state.
 	created := plan
 	resp.Diagnostics.Append(created.fromAPI(ctx, conn, &plan)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &created)...)
@@ -421,9 +418,7 @@ func (r *warehouseConnectionResource) Update(ctx context.Context, req resource.U
 	resp.Diagnostics.Append(resp.State.Set(ctx, &updated)...)
 }
 
-// defaultWaitTimeout is how long a delete of an environment's default connection waits for
-// the environment's other connections to be deleted, or another to become the default, in
-// the same apply; defaultPollInterval is how often it tries.
+// defaultWaitTimeout bounds how long deleting a default connection waits for the environment's other connections to go.
 var (
 	defaultWaitTimeout  = 30 * time.Second
 	defaultPollInterval = 2 * time.Second
@@ -441,7 +436,6 @@ func (r *warehouseConnectionResource) Delete(ctx context.Context, req resource.D
 		err := r.client.DeleteWarehouseConnection(ctx, ws, key)
 		switch {
 		case err == nil, client.IsNotFound(err):
-			// NOT_FOUND: the environment, or the workspace, is gone, and the connection with it.
 			return
 		case !client.HasCode(err, client.CodeConflict) || time.Now().After(deadline):
 			if client.HasCode(err, client.CodeConflict) {
@@ -460,8 +454,6 @@ func (r *warehouseConnectionResource) Delete(ctx context.Context, req resource.D
 	}
 }
 
-// ImportState takes `[<workspace_uid>/]<scope>/<environment_slug>/<connection_id>`, or
-// `[<workspace_uid>/]<scope>/<connection_id>` for a workspace-level connection.
 func (r *warehouseConnectionResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	parts := strings.Split(req.ID, "/")
 	var ws string
@@ -519,12 +511,8 @@ func adaptersEqual(a, b *warehouseConnectionModel) bool {
 	return true
 }
 
-// fromAPI copies what the API returned into m. prior is what Terraform holds: the plan
-// after a change, the state on a read. The API never returns secrets, so they keep prior's
-// values, unless the API reports none stored. A setting prior leaves unset stays unset when
-// the API holds Paradime's default for it, so leaving a setting out of the configuration
-// shows no change; on import, when prior holds no warehouse settings, every setting the API
-// returns is taken.
+// fromAPI keeps prior's secrets, which the API never returns, and keeps a setting prior leaves out
+// null while the API holds Paradime's default for it.
 func (m *warehouseConnectionModel) fromAPI(ctx context.Context, conn *client.WarehouseConnection, prior *warehouseConnectionModel) diag.Diagnostics {
 	var diags diag.Diagnostics
 	m.ID = types.StringValue(prior.importID())
