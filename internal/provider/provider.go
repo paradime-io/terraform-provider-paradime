@@ -182,7 +182,6 @@ func (p *paradimeProvider) DataSources(_ context.Context) []func() datasource.Da
 // Actions need Terraform 1.14 or later.
 func (p *paradimeProvider) Actions(_ context.Context) []func() action.Action {
 	return []func() action.Action{
-		NewBoltRunAction,
 		NewDeployBoltSchedulesAction,
 	}
 }

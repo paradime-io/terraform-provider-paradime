@@ -3,20 +3,21 @@
 page_title: "paradime_deploy_bolt_schedules Action - paradime"
 subcategory: ""
 description: |-
-  Deploys a workspace's Bolt schedules: Paradime reads the schedules defined in YAML (paradime_schedules.yml) from the workspace's schedule deployment branch and deploys them with the schedules created in the UI or through the API. Needs Terraform 1.14 or later.
-  The action waits for the deploy and fails when it fails: with VALIDATION_FAILED and the error for a YAML mistake, with INTERNAL when Paradime could not deploy at all, as in a workspace with no git repository. It also fails when the deploy succeeds but leaves schedules out, naming each one and why.
+  Deploys a workspace's Bolt schedules now: Paradime reads the schedules defined in YAML (paradime_schedules.yml) from the workspace's schedule deployment branch and deploys them with the schedules created in the UI or through the API. Paradime also does this on its own, on a schedule; use the action to deploy right away and see the result in the apply. Needs Terraform 1.14 or later.
+  The action waits for the deploy and fails when it fails, with Paradime's error code and message. It also fails when the deploy succeeds but leaves schedules out, naming each one and why.
 ---
 
 # paradime_deploy_bolt_schedules (Action)
 
-Deploys a workspace's Bolt schedules: Paradime reads the schedules defined in YAML (`paradime_schedules.yml`) from the workspace's schedule deployment branch and deploys them with the schedules created in the UI or through the API. Needs Terraform 1.14 or later.
+Deploys a workspace's Bolt schedules now: Paradime reads the schedules defined in YAML (`paradime_schedules.yml`) from the workspace's schedule deployment branch and deploys them with the schedules created in the UI or through the API. Paradime also does this on its own, on a schedule; use the action to deploy right away and see the result in the apply. Needs Terraform 1.14 or later.
 
-The action waits for the deploy and fails when it fails: with `VALIDATION_FAILED` and the error for a YAML mistake, with `INTERNAL` when Paradime could not deploy at all, as in a workspace with no git repository. It also fails when the deploy succeeds but leaves schedules out, naming each one and why.
+The action waits for the deploy and fails when it fails, with Paradime's error code and message. It also fails when the deploy succeeds but leaves schedules out, naming each one and why.
 
 ## Example Usage
 
 ```terraform
-# Deploys the schedules in paradime_schedules.yml, and fails the apply when Paradime can't.
+# Deploys the schedules in paradime_schedules.yml right away, and fails the apply when
+# Paradime can't. Paradime also deploys them on its own, on a schedule.
 action "paradime_deploy_bolt_schedules" "main" {
   config {
     branch = "main"

@@ -47,11 +47,11 @@ func (a *deployBoltSchedulesAction) Metadata(_ context.Context, req action.Metad
 
 func (a *deployBoltSchedulesAction) Schema(_ context.Context, _ action.SchemaRequest, resp *action.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Deploys a workspace's Bolt schedules: Paradime reads the schedules defined in YAML (`paradime_schedules.yml`) " +
+		MarkdownDescription: "Deploys a workspace's Bolt schedules now: Paradime reads the schedules defined in YAML (`paradime_schedules.yml`) " +
 			"from the workspace's schedule deployment branch and deploys them with the schedules created in the UI or through the API. " +
+			"Paradime also does this on its own, on a schedule; use the action to deploy right away and see the result in the apply. " +
 			"Needs Terraform 1.14 or later.\n\n" +
-			"The action waits for the deploy and fails when it fails: with `VALIDATION_FAILED` and the error for a YAML mistake, with " +
-			"`INTERNAL` when Paradime could not deploy at all, as in a workspace with no git repository. It also fails when the deploy " +
+			"The action waits for the deploy and fails when it fails, with Paradime's error code and message. It also fails when the deploy " +
 			"succeeds but leaves schedules out, naming each one and why.",
 		Attributes: map[string]schema.Attribute{
 			"workspace_uid": schema.StringAttribute{
@@ -132,5 +132,24 @@ func (a *deployBoltSchedulesAction) Invoke(ctx context.Context, req action.Invok
 	if len(failed) > 0 {
 		resp.Diagnostics.AddError("Some Bolt schedules were not deployed",
 			fmt.Sprintf("Paradime left out %d of the %d schedules it read:\n%s", len(failed), len(result.Schedules), strings.Join(failed, "\n")))
+	}
+}
+
+// durationValidator checks that a string is a positive Go duration, such as 30m.
+type durationValidator struct{}
+
+func (durationValidator) Description(context.Context) string {
+	return "must be a positive duration, such as 30m or 2h"
+}
+
+func (v durationValidator) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (v durationValidator) ValidateString(ctx context.Context, req validator.StringRequest, resp *validator.StringResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	if d, err := time.ParseDuration(req.ConfigValue.ValueString()); err != nil || d <= 0 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Invalid duration",
+			fmt.Sprintf("%q %s.", req.ConfigValue.ValueString(), v.Description(ctx)))
 	}
 }

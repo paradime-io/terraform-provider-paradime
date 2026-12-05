@@ -56,12 +56,14 @@ func (r *alertNotificationsResource) Schema(_ context.Context, _ resource.Schema
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Where a Paradime workspace's Bolt system alerts go: the alerts Paradime sends about Bolt " +
 			"schedules and their runs. One per workspace.\n\n" +
-			"Creating it overwrites the workspace's settings; destroying it resets them to Paradime's defaults: no " +
-			"Slack destinations and no emails.\n\n" +
+			"Creating it overwrites the settings it manages; destroying it resets them to Paradime's defaults: no " +
+			"Slack destinations, and no emails to the workspace admins.\n\n" +
+			"Paradime also keeps email addresses, Microsoft Teams destinations, and how often it sends each kind of alert " +
+			"(at most once a day unless changed). The API doesn't expose them: they are set in Paradime only, and Terraform leaves them as they are.\n\n" +
 			"Slack must be connected to the account before alerts can go to Slack. Connecting it needs a company admin " +
 			"in a browser (Paradime settings, Integrations), so Terraform doesn't manage it; Paradime refuses Slack ids " +
-			"while it isn't connected. Microsoft Teams destinations are set in Paradime only, and Paradime refuses Slack " +
-			"destinations while the workspace has Teams destinations.",
+			"while it isn't connected. Paradime refuses Slack destinations while the " +
+			"workspace has Teams destinations.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				MarkdownDescription: "The workspace's uid.",

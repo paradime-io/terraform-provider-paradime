@@ -36,7 +36,6 @@ variables, alerts, integrations, budgets, Bolt schedules and Trigger URLs, and D
 | Data source | `paradime_bolt_schedules` | Bolt schedules created in the UI or through the API |
 | Data source | `paradime_setup_status` | The workspace's onboarding checklist |
 | Data source | `paradime_users` | A workspace's members, former members and invitees |
-| Action | `paradime_bolt_run` | Start a Bolt schedule's run, optionally wait for it and fail when it fails (Terraform 1.14+) |
 | Action | `paradime_deploy_bolt_schedules` | Deploy the workspace's Bolt schedules from `paradime_schedules.yml` and wait for it (Terraform 1.14+) |
 
 See [`docs/`](docs/) for every attribute, and [`examples/`](examples/) for usage.

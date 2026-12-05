@@ -89,7 +89,9 @@ func (r *boltScheduleResource) Schema(_ context.Context, _ resource.SchemaReques
 		}
 	}
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "A Bolt schedule created through the API, as one created in the Paradime UI. Paradime deploys it when it is saved.\n\n" +
+		MarkdownDescription: "A Bolt schedule created through the API, as one created in the Paradime UI.\n\n" +
+			"Paradime deploys a schedule in the background once it is saved, and the apply doesn't wait for that. When the deploy fails, " +
+			"Paradime sends a Bolt system alert to the destinations set with `paradime_alert_notifications`; with none set, nobody is told.\n\n" +
 			"Schedules defined in the repository's `paradime_schedules.yml` can't be managed here: Paradime refuses to change or delete them " +
 			"through the API. Change them in the repository.\n\n" +
 			"Paradime replaces every setting when Terraform changes a schedule: settings this resource doesn't manage, such as notifications, " +

@@ -4,17 +4,20 @@ page_title: "paradime_alert_notifications Resource - paradime"
 subcategory: ""
 description: |-
   Where a Paradime workspace's Bolt system alerts go: the alerts Paradime sends about Bolt schedules and their runs. One per workspace.
-  Creating it overwrites the workspace's settings; destroying it resets them to Paradime's defaults: no Slack destinations and no emails.
-  Slack must be connected to the account before alerts can go to Slack. Connecting it needs a company admin in a browser (Paradime settings, Integrations), so Terraform doesn't manage it; Paradime refuses Slack ids while it isn't connected. Microsoft Teams destinations are set in Paradime only, and Paradime refuses Slack destinations while the workspace has Teams destinations.
+  Creating it overwrites the settings it manages; destroying it resets them to Paradime's defaults: no Slack destinations, and no emails to the workspace admins.
+  Paradime also keeps email addresses, Microsoft Teams destinations, and how often it sends each kind of alert (at most once a day unless changed). The API doesn't expose them: they are set in Paradime only, and Terraform leaves them as they are.
+  Slack must be connected to the account before alerts can go to Slack. Connecting it needs a company admin in a browser (Paradime settings, Integrations), so Terraform doesn't manage it; Paradime refuses Slack ids while it isn't connected. Paradime refuses Slack destinations while the workspace has Teams destinations.
 ---
 
 # paradime_alert_notifications (Resource)
 
 Where a Paradime workspace's Bolt system alerts go: the alerts Paradime sends about Bolt schedules and their runs. One per workspace.
 
-Creating it overwrites the workspace's settings; destroying it resets them to Paradime's defaults: no Slack destinations and no emails.
+Creating it overwrites the settings it manages; destroying it resets them to Paradime's defaults: no Slack destinations, and no emails to the workspace admins.
 
-Slack must be connected to the account before alerts can go to Slack. Connecting it needs a company admin in a browser (Paradime settings, Integrations), so Terraform doesn't manage it; Paradime refuses Slack ids while it isn't connected. Microsoft Teams destinations are set in Paradime only, and Paradime refuses Slack destinations while the workspace has Teams destinations.
+Paradime also keeps email addresses, Microsoft Teams destinations, and how often it sends each kind of alert (at most once a day unless changed). The API doesn't expose them: they are set in Paradime only, and Terraform leaves them as they are.
+
+Slack must be connected to the account before alerts can go to Slack. Connecting it needs a company admin in a browser (Paradime settings, Integrations), so Terraform doesn't manage it; Paradime refuses Slack ids while it isn't connected. Paradime refuses Slack destinations while the workspace has Teams destinations.
 
 ## Example Usage
 

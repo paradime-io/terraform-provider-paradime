@@ -50,7 +50,7 @@ resource "paradime_bolt_trigger_url" "ci" {
 
 // TestAccBoltSchedule creates, changes, imports and replaces a schedule, its Trigger URL
 // and a schedule it runs after, in a new workspace with no git repository: Paradime saves
-// and deploys API schedules without one.
+// API schedules without one.
 func TestAccBoltSchedule(t *testing.T) {
 	ws := accName("bolt")
 	const (

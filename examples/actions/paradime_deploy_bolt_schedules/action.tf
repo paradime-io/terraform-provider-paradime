@@ -1,4 +1,5 @@
-# Deploys the schedules in paradime_schedules.yml, and fails the apply when Paradime can't.
+# Deploys the schedules in paradime_schedules.yml right away, and fails the apply when
+# Paradime can't. Paradime also deploys them on its own, on a schedule.
 action "paradime_deploy_bolt_schedules" "main" {
   config {
     branch = "main"

@@ -3,7 +3,8 @@
 page_title: "paradime_bolt_schedule Resource - paradime"
 subcategory: ""
 description: |-
-  A Bolt schedule created through the API, as one created in the Paradime UI. Paradime deploys it when it is saved.
+  A Bolt schedule created through the API, as one created in the Paradime UI.
+  Paradime deploys a schedule in the background once it is saved, and the apply doesn't wait for that. When the deploy fails, Paradime sends a Bolt system alert to the destinations set with paradime_alert_notifications; with none set, nobody is told.
   Schedules defined in the repository's paradime_schedules.yml can't be managed here: Paradime refuses to change or delete them through the API. Change them in the repository.
   Paradime replaces every setting when Terraform changes a schedule: settings this resource doesn't manage, such as notifications, integrations and Turbo CI, are cleared. Manage a schedule either with Terraform or in the UI, not both.
   Paradime never reuses the slug of a deleted schedule: after a destroy, give the schedule a new slug, or leave slug out.
@@ -12,7 +13,9 @@ description: |-
 
 # paradime_bolt_schedule (Resource)
 
-A Bolt schedule created through the API, as one created in the Paradime UI. Paradime deploys it when it is saved.
+A Bolt schedule created through the API, as one created in the Paradime UI.
+
+Paradime deploys a schedule in the background once it is saved, and the apply doesn't wait for that. When the deploy fails, Paradime sends a Bolt system alert to the destinations set with `paradime_alert_notifications`; with none set, nobody is told.
 
 Schedules defined in the repository's `paradime_schedules.yml` can't be managed here: Paradime refuses to change or delete them through the API. Change them in the repository.
 
