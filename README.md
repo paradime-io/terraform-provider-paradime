@@ -108,8 +108,7 @@ integrations, members. `PARADIME_ACC_EXISTING_WORKSPACE=1` runs those tests agai
 `PARADIME_WORKSPACE_UID` (`internal/provider/acceptance_existing_test.go`). They import its
 repository and integrations without changing them, and deploy its Bolt schedules.
 `PARADIME_ACC_MEMBER_EMAIL` adds a test that changes that member's role and back, and
-deactivates and reactivates them. `PARADIME_ACC_PLATFORM_BUDGET=1` adds one that creates and
-deletes the company's budget, which needs a token granted every workspace.
+deactivates and reactivates them.
 
 To try a local build with Terraform, add a dev override to `~/.terraformrc`:
 

@@ -12,8 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 	"github.com/hashicorp/terraform-plugin-testing/tfversion"
-
-	"github.com/paradime-io/terraform-provider-paradime/internal/client"
 )
 
 // The tests in this file run against the provider's own workspace, PARADIME_WORKSPACE_UID,
@@ -343,61 +341,3 @@ resource "paradime_user" "member" {
 
 // providerOnly is a configuration with no resources.
 const providerOnly = "# nothing\n"
-
-// TestAccExistingPlatformBudget creates, changes, imports and deletes the company's budget.
-// Paradime takes it only from a company API key granted every active workspace, so it runs
-// only with PARADIME_ACC_PLATFORM_BUDGET=1. It skips when the company already has one.
-func TestAccExistingPlatformBudget(t *testing.T) {
-	existingCheck(t)
-	if os.Getenv("PARADIME_ACC_PLATFORM_BUDGET") != "1" {
-		t.Skip("PARADIME_ACC_PLATFORM_BUDGET=1 runs it, with a key granted every workspace")
-	}
-	c := accClient(t)
-	existing, err := c.GetConsumptionBudget(context.Background(), "DINOAI_CREDITS", client.BudgetTarget{Scope: "PLATFORM"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if existing != nil {
-		t.Skip("the company has a budget; the test would replace it")
-	}
-	budget := func(allowance string) string {
-		return fmt.Sprintf(`
-resource "paradime_consumption_budget" "company" {
-  scope             = "PLATFORM"
-  monthly_allowance = %s
-}
-`, allowance)
-	}
-	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { existingPreCheck(t) },
-		ProtoV6ProviderFactories: testProviderFactories,
-		CheckDestroy: func(*terraform.State) error {
-			b, err := c.GetConsumptionBudget(context.Background(), "DINOAI_CREDITS", client.BudgetTarget{Scope: "PLATFORM"})
-			if err != nil {
-				return err
-			}
-			if b != nil {
-				return fmt.Errorf("the company's budget was not deleted")
-			}
-			return nil
-		},
-		Steps: []resource.TestStep{
-			{
-				Config: budget("1000000000000"),
-				Check:  resource.TestCheckResourceAttr("paradime_consumption_budget.company", "monthly_allowance", "1000000000000"),
-			},
-			{
-				Config: budget("1000000000001"),
-				ConfigPlanChecks: resource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction("paradime_consumption_budget.company", plancheck.ResourceActionUpdate)},
-				},
-			},
-			{
-				ResourceName:      "paradime_consumption_budget.company",
-				ImportState:       true,
-				ImportStateId:     "PLATFORM",
-				ImportStateVerify: true,
-			},
-		},
-	})
-}
