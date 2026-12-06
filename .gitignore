@@ -1,0 +1,17 @@
+# Binaries
+terraform-provider-paradime
+dist/
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+.terraformrc
+terraform.rc
+
+# Editors
+.idea/
+.vscode/
+*.swp
