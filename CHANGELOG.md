@@ -8,7 +8,7 @@
   Terraform. Remove it from your configuration and run `terraform state rm` on it before
   upgrading.
 
-## 0.1.0 (2026-12-07)
+## 0.2.0 (2026-12-07)
 
 First release.
 
