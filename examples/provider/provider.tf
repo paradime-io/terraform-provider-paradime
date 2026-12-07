@@ -1,7 +1,8 @@
 terraform {
   required_providers {
     paradime = {
-      source = "paradime-io/paradime"
+      source  = "paradime-io/paradime"
+      version = "~> 0.1"
     }
   }
 }
