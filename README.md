@@ -125,7 +125,8 @@ provider_installation {
 
 ## Releasing
 
-Add the release to `CHANGELOG.md`, then push a `vX.Y.Z` tag on `main`. The `Release` workflow
+Add the release to `CHANGELOG.md` on `main`. Then run the `Release` workflow from the Actions
+tab on `main` with the version, such as `v0.2.0`, or push a `vX.Y.Z` tag on `main`. The workflow
 builds the binaries with GoReleaser and signs the checksums with the GPG key in the
 `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` secrets. The Terraform Registry publishes each GitHub
 release of the `paradime-io` namespace, whose signing key is that key's public half.
