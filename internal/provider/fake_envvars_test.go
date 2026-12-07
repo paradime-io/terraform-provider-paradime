@@ -11,11 +11,10 @@ import (
 )
 
 func init() {
-	fakeWorkspaceHandlers = append(fakeWorkspaceHandlers, handleEnvironmentVariables, handleAlertNotifications)
+	fakeWorkspaceHandlers = append(fakeWorkspaceHandlers, handleEnvironmentVariables)
 }
 
 type fakeAccount struct {
-	slackDisconnected bool
 	// busyWrites is how many variable writes to refuse as if another write held the scope.
 	busyWrites int
 }
@@ -194,76 +193,6 @@ func handleEnvironmentVariables(f *fakeAPI, ws *fakeWorkspace, op string, vars m
 		return map[string]any{"renameEnvironmentVariable": map[string]any{"variable": map[string]any{
 			"name": newName, "isSet": true, "updatedAt": "2026-12-04T10:00:00Z",
 		}}}, nil, true
-	}
-	return nil, nil, false
-}
-
-type fakeAlertTargets struct {
-	Slack           []string
-	Teams           []string
-	WorkspaceAdmins bool
-}
-
-func alertTargets(ws *fakeWorkspace) *fakeAlertTargets {
-	return extState(ws, "alert_notifications", func() *fakeAlertTargets { return &fakeAlertTargets{} })
-}
-
-func (t *fakeAlertTargets) node() map[string]any {
-	channels, users := []string{}, []string{}
-	for _, id := range t.Slack {
-		if client.IsSlackUserID(id) {
-			users = append(users, id)
-		} else {
-			channels = append(channels, id)
-		}
-	}
-	return map[string]any{
-		"category": client.AlertCategoryBoltSystem,
-		"slack":    map[string]any{"channelIds": channels, "userIds": users},
-		"email":    map[string]any{"isEnabled": t.WorkspaceAdmins},
-	}
-}
-
-func stringList(v any) []string {
-	list, _ := v.([]any)
-	out := []string{}
-	for _, item := range list {
-		out = append(out, fmt.Sprint(item))
-	}
-	return out
-}
-
-func handleAlertNotifications(f *fakeAPI, ws *fakeWorkspace, op string, vars map[string]any) (any, *fakeError, bool) {
-	input, _ := vars["input"].(map[string]any)
-	switch op {
-	case "adminAlertNotifications":
-		if category, _ := vars["category"].(string); category != client.AlertCategoryBoltSystem {
-			return nil, &fakeError{client.CodeValidationFailed, "Unknown category."}, true
-		}
-		return map[string]any{"workspace": map[string]any{"alertNotifications": alertTargets(ws).node()}}, nil, true
-	case "adminSetAlertNotifications":
-		targets := alertTargets(ws)
-		next := *targets
-		if slack, ok := input["slack"].(map[string]any); ok {
-			ids := append(stringList(slack["channelIds"]), stringList(slack["userIds"])...)
-			for _, id := range ids {
-				if strings.TrimSpace(id) == "" {
-					return nil, &fakeError{client.CodeValidationFailed, "An id or name cannot be blank."}, true
-				}
-			}
-			if len(ids) > 0 && f.account().slackDisconnected {
-				return nil, &fakeError{client.CodeValidationFailed, "Slack is not connected to this company; connect it with `slack.installUrl`."}, true
-			}
-			next.Slack = ids
-		}
-		if email, ok := input["email"].(map[string]any); ok {
-			next.WorkspaceAdmins, _ = email["isEnabled"].(bool)
-		}
-		if len(next.Slack) > 0 && len(next.Teams) > 0 {
-			return nil, &fakeError{client.CodeValidationFailed, "Bolt system alerts go to Slack or Microsoft Teams, not both. Remove the Teams destinations in Paradime first."}, true
-		}
-		*targets = next
-		return map[string]any{"setAlertNotifications": map[string]any{"alertNotifications": targets.node()}}, nil, true
 	}
 	return nil, nil, false
 }

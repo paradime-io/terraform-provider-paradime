@@ -34,6 +34,14 @@ resource "paradime_bolt_schedule" "nightly" {
   description = "Builds and tests every model."
   sla_seconds = 3600
 
+  # Tells the team when a run fails or breaches its SLA.
+  email_notifications = [
+    { address = "data-team@example.com", events = ["failed", "sla"] },
+  ]
+  slack_notifications = [
+    { channel = "#data-alerts", events = ["failed"] },
+  ]
+
   depends_on = [paradime_warehouse_connection.production]
 }
 

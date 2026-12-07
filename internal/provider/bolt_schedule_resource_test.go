@@ -396,3 +396,105 @@ data "paradime_bolt_schedules" "all" {
 		}},
 	})
 }
+
+func TestBoltScheduleNotifications(t *testing.T) {
+	api := newFakeAPI(t)
+	api.addBoltConnection()
+	const addr = "paradime_bolt_schedule.notify"
+	config := func(body string) string {
+		return api.providerConfig() + boltSchedule("notify", `
+  slug     = "notify"
+  name     = "Notify"
+  schedule = "0 6 * * *"
+  commands = ["dbt build"]
+`+body)
+	}
+	all := `
+  email_notifications = [{ address = "oncall@example.com", events = ["failed", "sla"] }]
+  slack_notifications = [{ channel = "#data", events = ["failed"], template_slug = "short" }]
+  teams_notifications = [
+    { channel = "alerts", events = ["failed"] },
+    { channel = "General", team = "Data", events = ["passed"] },
+  ]
+`
+	stored := func(want map[string]int) resource.TestCheckFunc {
+		return api.storedSchedule("notify", func(s *fakeSchedule) error {
+			notifications, _ := s.Settings["notifications"].(map[string]any)
+			for key, n := range want {
+				if got := len(notifications[key].([]any)); got != n {
+					return fmt.Errorf("%s has %d entries, want %d: %v", key, got, n, notifications)
+				}
+			}
+			return nil
+		})
+	}
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		CheckDestroy:             api.expectNoSchedules(t),
+		Steps: []resource.TestStep{
+			{
+				Config: config(all),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "email_notifications.#", "1"),
+					resource.TestCheckTypeSetElemNestedAttrs(addr, "slack_notifications.*", map[string]string{
+						"channel": "#data", "template_slug": "short", "events.#": "1",
+					}),
+					resource.TestCheckTypeSetElemNestedAttrs(addr, "teams_notifications.*", map[string]string{
+						"channel": "General", "team": "Data",
+					}),
+					stored(map[string]int{"emailNotifications": 1, "slackNotifications": 1, "teamsNotifications": 2}),
+				),
+			},
+			{
+				ResourceName:      addr,
+				ImportState:       true,
+				ImportStateId:     "notify",
+				ImportStateVerify: true,
+			},
+			{
+				PreConfig: func() {
+					api.do(func() {
+						n := api.bolt().schedules["notify"].Settings["notifications"].(map[string]any)
+						n["emailNotifications"] = append(n["emailNotifications"].([]any), map[string]any{
+							"channel": "added@example.com", "events": []string{"failed"}, "templateSlug": nil, "team": nil,
+						})
+					})
+				},
+				Config: config(all),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
+				},
+				Check: stored(map[string]int{"emailNotifications": 1}),
+			},
+			{
+				Config: config(`
+  slack_notifications = [{ channel = "#data", events = ["passed", "failed"] }]
+`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(addr, "email_notifications.#", "0"),
+					resource.TestCheckResourceAttr(addr, "teams_notifications.#", "0"),
+					resource.TestCheckResourceAttr(addr, "slack_notifications.0.events.#", "2"),
+					stored(map[string]int{"emailNotifications": 0, "slackNotifications": 1, "teamsNotifications": 0}),
+				),
+			},
+			{
+				Config:      config(`  email_notifications = [{ address = "oncall@example.com", events = ["succeeded"] }]`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`value must be one of`),
+			},
+			{
+				Config:      config(`  slack_notifications = [{ channel = "#data", events = [] }]`),
+				PlanOnly:    true,
+				ExpectError: regexp.MustCompile(`at least 1`),
+			},
+			{
+				Config: config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(addr, plancheck.ResourceActionUpdate)},
+				},
+				Check: stored(map[string]int{"emailNotifications": 0, "slackNotifications": 0, "teamsNotifications": 0}),
+			},
+		},
+	})
+}

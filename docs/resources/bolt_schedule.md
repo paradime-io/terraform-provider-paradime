@@ -4,9 +4,9 @@ page_title: "paradime_bolt_schedule Resource - paradime"
 subcategory: ""
 description: |-
   A Bolt schedule created through the API, as one created in the Paradime UI.
-  Paradime deploys a schedule in the background once it is saved, and the apply doesn't wait for that. When the deploy fails, Paradime sends a Bolt system alert to the destinations set with paradime_alert_notifications; with none set, nobody is told.
+  Paradime deploys a schedule in the background once it is saved, and the apply doesn't wait for that. When the deploy fails, Paradime sends a Bolt system alert to the Bolt system alert destinations set in Paradime.
   Schedules defined in the repository's paradime_schedules.yml can't be managed here: Paradime refuses to change or delete them through the API. Change them in the repository.
-  Paradime replaces every setting when Terraform changes a schedule: settings this resource doesn't manage, such as notifications, integrations and Turbo CI, are cleared. Manage a schedule either with Terraform or in the UI, not both.
+  Paradime replaces every setting when Terraform changes a schedule: settings this resource doesn't manage, such as integrations and Turbo CI, are cleared. Manage a schedule either with Terraform or in the UI, not both.
   Paradime never reuses the slug of a deleted schedule: after a destroy, give the schedule a new slug, or leave slug out.
   Paradime refuses dbt commands in a workspace with no Bolt warehouse connection: give the schedule depends_on = [paradime_warehouse_connection...] when Terraform creates both.
 ---
@@ -15,11 +15,11 @@ description: |-
 
 A Bolt schedule created through the API, as one created in the Paradime UI.
 
-Paradime deploys a schedule in the background once it is saved, and the apply doesn't wait for that. When the deploy fails, Paradime sends a Bolt system alert to the destinations set with `paradime_alert_notifications`; with none set, nobody is told.
+Paradime deploys a schedule in the background once it is saved, and the apply doesn't wait for that. When the deploy fails, Paradime sends a Bolt system alert to the Bolt system alert destinations set in Paradime.
 
 Schedules defined in the repository's `paradime_schedules.yml` can't be managed here: Paradime refuses to change or delete them through the API. Change them in the repository.
 
-Paradime replaces every setting when Terraform changes a schedule: settings this resource doesn't manage, such as notifications, integrations and Turbo CI, are cleared. Manage a schedule either with Terraform or in the UI, not both.
+Paradime replaces every setting when Terraform changes a schedule: settings this resource doesn't manage, such as integrations and Turbo CI, are cleared. Manage a schedule either with Terraform or in the UI, not both.
 
 Paradime never reuses the slug of a deleted schedule: after a destroy, give the schedule a new `slug`, or leave `slug` out.
 
@@ -64,6 +64,14 @@ resource "paradime_bolt_schedule" "nightly" {
   description = "Builds and tests every model."
   sla_seconds = 3600
 
+  # Tells the team when a run fails or breaches its SLA.
+  email_notifications = [
+    { address = "data-team@example.com", events = ["failed", "sla"] },
+  ]
+  slack_notifications = [
+    { channel = "#data-alerts", events = ["failed"] },
+  ]
+
   depends_on = [paradime_warehouse_connection.production]
 }
 
@@ -99,11 +107,14 @@ resource "paradime_bolt_schedule" "exposures" {
 ### Optional
 
 - `description` (String) What the schedule is for.
+- `email_notifications` (Attributes Set) Emails the schedule sends when a run ends in one of `events`. Defaults to none. (see [below for nested schema](#nestedatt--email_notifications))
 - `git_branch` (String) The git branch the schedule runs. Left out, it runs the environment's branch.
 - `owner_email` (String) The email of the schedule's owner.
 - `sla_seconds` (Number) How long a run may take, in seconds, before it breaches its SLA.
+- `slack_notifications` (Attributes Set) Slack messages the schedule sends when a run ends in one of `events`. Defaults to none. (see [below for nested schema](#nestedatt--slack_notifications))
 - `slug` (String) The schedule's slug: its id in the API, in Trigger URLs and in runs. Lowercase letters and digits in groups joined by single hyphens, at most 80 characters. Paradime mints one when left out; set it so that a retried apply finds the schedule it created instead of creating another. Changing it replaces the schedule.
 - `suspended` (Boolean) Whether the schedule is paused: it starts no runs. Left out, Terraform leaves it as it is in Paradime (`false` for a new schedule), so it can be paused and resumed in the UI.
+- `teams_notifications` (Attributes Set) Microsoft Teams messages the schedule sends when a run ends in one of `events`. Defaults to none. (see [below for nested schema](#nestedatt--teams_notifications))
 - `timezone` (String) The timezone the cron expression runs in, such as `Europe/London`. Left out, it runs in UTC.
 - `trigger_after` (Attributes) Starts the schedule when a run of another schedule ends. Paradime doesn't report this setting back, so Terraform can't see it changed outside Terraform, and it is empty after an import. (see [below for nested schema](#nestedatt--trigger_after))
 - `trigger_on_merge` (Boolean) Whether a merge to the schedule's branch starts a run. Defaults to `false`.
@@ -114,6 +125,46 @@ resource "paradime_bolt_schedule" "exposures" {
 
 - `id` (String) The schedule's slug.
 - `updated_at` (String) When the schedule was last saved.
+
+<a id="nestedatt--email_notifications"></a>
+### Nested Schema for `email_notifications`
+
+Required:
+
+- `address` (String) The email address to send to.
+- `events` (Set of String) The run outcomes that send it: `passed`, `failed` and `sla` (an SLA breach).
+
+Optional:
+
+- `template_slug` (String) The slug of the message template to use; Paradime's default message when left out.
+
+
+<a id="nestedatt--slack_notifications"></a>
+### Nested Schema for `slack_notifications`
+
+Required:
+
+- `channel` (String) The Slack channel to post to, such as `#data-alerts`. Slack must be connected to the account (Paradime settings, Integrations).
+- `events` (Set of String) The run outcomes that send it: `passed`, `failed` and `sla` (an SLA breach).
+
+Optional:
+
+- `template_slug` (String) The slug of the message template to use; Paradime's default message when left out.
+
+
+<a id="nestedatt--teams_notifications"></a>
+### Nested Schema for `teams_notifications`
+
+Required:
+
+- `channel` (String) With `team`, a channel of that team that Paradime's bot posts to. Without, the name of an incoming webhook added in the workspace's Microsoft Teams settings.
+- `events` (Set of String) The run outcomes that send it: `passed`, `failed` and `sla` (an SLA breach).
+
+Optional:
+
+- `team` (String) The Microsoft Teams team whose `channel` Paradime's bot posts to. Leave it out when `channel` names an incoming webhook.
+- `template_slug` (String) The slug of the message template to use; Paradime's default message when left out.
+
 
 <a id="nestedatt--trigger_after"></a>
 ### Nested Schema for `trigger_after`
