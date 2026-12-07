@@ -46,21 +46,3 @@ func TestEnvironmentVariableScopes(t *testing.T) {
 		t.Errorf("delete input: %v", del)
 	}
 }
-
-func TestSetAlertNotificationsSendsEmptyLists(t *testing.T) {
-	srv, calls := serve(t, reply(200, `{"data":{"setAlertNotifications":{"alertNotifications":{"category":"BOLT_SYSTEM"}}}}`))
-	c, _ := newClient(t, Config{Endpoint: srv.URL, APISecret: "prdm_wsp_x"})
-	off := false
-	_, err := c.SetAlertNotifications(context.Background(), "", SetAlertNotificationsInput{
-		Category: AlertCategoryBoltSystem, Slack: &SlackAlertDestination{}, Email: &off,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	slack := (*calls)[0].variables["input"].(map[string]any)["slack"].(map[string]any)
-	for _, field := range []string{"channelIds", "userIds"} {
-		if list, ok := slack[field].([]any); !ok || len(list) != 0 {
-			t.Errorf("%s = %v, want []", field, slack[field])
-		}
-	}
-}

@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Manage [Paradime](https://www.paradime.io) with Terraform: workspaces, environments, warehouse
-connections, git, users, API keys, alerts, integrations, budgets, Bolt schedules and DinoAI
+connections, git, users, API keys, integrations, budgets, Bolt schedules and DinoAI
 agents. The provider calls the Paradime Admin and Bolt APIs; the Admin API is available on the
 Enterprise plan.
 
@@ -69,7 +69,6 @@ A company token can create workspaces and manage several from one configuration:
 | Warehouses | `paradime_warehouse_connection` | |
 | Git | `paradime_git_deploy_key`, `paradime_git_repository` | `paradime_setup_status` |
 | Users and keys | `paradime_user`, `paradime_auto_join_domains`, `paradime_company_api_key`, `paradime_workspace_api_key` | `paradime_users` |
-| Alerts | `paradime_alert_notifications` | |
 | Integrations | `paradime_integration` | |
 | Budgets | `paradime_consumption_budget` | |
 | Bolt | `paradime_bolt_schedule`, `paradime_bolt_trigger_url` | `paradime_bolt_schedules` |

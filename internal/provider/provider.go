@@ -55,7 +55,7 @@ func (p *paradimeProvider) Metadata(_ context.Context, _ provider.MetadataReques
 func (p *paradimeProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "Manage Paradime through the Paradime Admin and Bolt APIs: workspaces, " +
-			"environments, warehouse connections, git, users, API keys, alerts, " +
+			"environments, warehouse connections, git, users, API keys, " +
 			"integrations, budgets, Bolt schedules and DinoAI agents. The Admin API is available on the " +
 			"Enterprise plan.\n\n" +
 			"Generate API credentials in the Paradime workspace or account settings; see " +
@@ -152,7 +152,6 @@ func (p *paradimeProvider) Resources(_ context.Context) []func() resource.Resour
 		NewWorkspaceResource,
 		NewWarehouseConnectionResource,
 		NewEnvironmentVariableResource,
-		NewAlertNotificationsResource,
 		NewIntegrationResource,
 		NewConsumptionBudgetResource,
 		NewBoltScheduleResource,

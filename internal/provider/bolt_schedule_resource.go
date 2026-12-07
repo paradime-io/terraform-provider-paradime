@@ -62,7 +62,15 @@ type boltScheduleResourceModel struct {
 	TriggerOnWebhook types.Bool   `tfsdk:"trigger_on_webhook"`
 	TriggerAfter     types.Object `tfsdk:"trigger_after"`
 	Suspended        types.Bool   `tfsdk:"suspended"`
+	EmailNotify      types.Set    `tfsdk:"email_notifications"`
+	SlackNotify      types.Set    `tfsdk:"slack_notifications"`
+	TeamsNotify      types.Set    `tfsdk:"teams_notifications"`
 	UpdatedAt        types.String `tfsdk:"updated_at"`
+}
+
+// notifications returns the model's attribute for each notification kind, in notificationKinds order.
+func (m *boltScheduleResourceModel) notifications() []*types.Set {
+	return []*types.Set{&m.EmailNotify, &m.SlackNotify, &m.TeamsNotify}
 }
 
 type triggerAfterModel struct {
@@ -90,10 +98,10 @@ func (r *boltScheduleResource) Schema(_ context.Context, _ resource.SchemaReques
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A Bolt schedule created through the API, as one created in the Paradime UI.\n\n" +
 			"Paradime deploys a schedule in the background once it is saved, and the apply doesn't wait for that. When the deploy fails, " +
-			"Paradime sends a Bolt system alert to the destinations set with `paradime_alert_notifications`; with none set, nobody is told.\n\n" +
+			"Paradime sends a Bolt system alert to the Bolt system alert destinations set in Paradime.\n\n" +
 			"Schedules defined in the repository's `paradime_schedules.yml` can't be managed here: Paradime refuses to change or delete them " +
 			"through the API. Change them in the repository.\n\n" +
-			"Paradime replaces every setting when Terraform changes a schedule: settings this resource doesn't manage, such as notifications, " +
+			"Paradime replaces every setting when Terraform changes a schedule: settings this resource doesn't manage, such as " +
 			"integrations and Turbo CI, are cleared. Manage a schedule either with Terraform or in the UI, not both.\n\n" +
 			"Paradime never reuses the slug of a deleted schedule: after a destroy, give the schedule a new `slug`, or leave `slug` out.\n\n" +
 			"Paradime refuses `dbt` commands in a workspace with no Bolt warehouse connection: give the schedule " +
@@ -209,6 +217,9 @@ func (r *boltScheduleResource) Schema(_ context.Context, _ resource.SchemaReques
 				MarkdownDescription: "When the schedule was last saved.",
 				Computed:            true,
 			},
+			emailNotifications.attribute: emailNotifications.resourceAttribute(),
+			slackNotifications.attribute: slackNotifications.resourceAttribute(),
+			teamsNotifications.attribute: teamsNotifications.resourceAttribute(),
 		},
 	}
 }
@@ -244,6 +255,13 @@ func (m *boltScheduleResourceModel) input(ctx context.Context, prior *boltSchedu
 		trigger := &client.ScheduleTrigger{ScheduleSlug: after.ScheduleSlug.ValueString()}
 		diags.Append(after.On.ElementsAs(ctx, &trigger.On, false)...)
 		in.ScheduleTrigger = trigger
+	}
+	in.Notifications = &client.BoltScheduleNotifications{}
+	targets := []*[]client.BoltScheduleNotification{&in.Notifications.Email, &in.Notifications.Slack, &in.Notifications.Teams}
+	for i, kind := range notificationKinds {
+		items, d := kind.items(ctx, *m.notifications()[i])
+		diags.Append(d...)
+		*targets[i] = items
 	}
 	return in, diags
 }
@@ -401,5 +419,10 @@ func (m *boltScheduleResourceModel) fromAPI(ctx context.Context, s *client.BoltS
 	}
 	var diags diag.Diagnostics
 	m.Commands, diags = types.ListValueFrom(ctx, types.StringType, commands)
+	for i, kind := range notificationKinds {
+		set, d := kind.value(ctx, s.Notifications)
+		diags.Append(d...)
+		*m.notifications()[i] = set
+	}
 	return diags
 }

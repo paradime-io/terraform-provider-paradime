@@ -34,7 +34,7 @@ type fakeTriggerURL struct {
 
 var fakeScheduleSettings = []string{
 	"name", "schedule", "timezone", "environment", "commands", "gitBranch", "ownerEmail",
-	"description", "slaSeconds", "triggerOnMerge", "triggerOnWebhook", "scheduleTrigger",
+	"description", "slaSeconds", "triggerOnMerge", "triggerOnWebhook", "scheduleTrigger", "notifications",
 }
 
 var fakeTimezones = map[string]bool{"UTC": true, "Europe/London": true, "America/New_York": true}
@@ -200,6 +200,11 @@ func (f *fakeAPI) scheduleSpec(slug string, input map[string]any) (map[string]an
 			}
 		}
 	}
+	notifications, ferr := fakeNotifications(spec["notifications"])
+	if ferr != nil {
+		return nil, ferr
+	}
+	settings["notifications"] = notifications
 	connected := false
 	for _, c := range f.connections {
 		connected = connected || c.Scope == client.ScopeScheduler
@@ -210,6 +215,60 @@ func (f *fakeAPI) scheduleSpec(slug string, input map[string]any) (map[string]an
 		}
 	}
 	return settings, nil
+}
+
+// fakeNotifications stores notifications as Paradime does: events lowercased and sorted, each
+// list without duplicates and sorted by channel.
+func fakeNotifications(v any) (map[string]any, *fakeError) {
+	input, _ := v.(map[string]any)
+	out := map[string]any{}
+	for _, key := range []string{"emailNotifications", "slackNotifications", "teamsNotifications"} {
+		items, _ := input[key].([]any)
+		seen := map[string]bool{}
+		list := []any{}
+		for _, raw := range items {
+			item, _ := raw.(map[string]any)
+			channel, _ := item["channel"].(string)
+			team, hasTeam := item["team"].(string)
+			if hasTeam && key != "teamsNotifications" {
+				return nil, &fakeError{client.CodeValidationFailed, fmt.Sprintf("The schedule is not valid: notifications entry '%s' has a 'team'; a team only applies to Microsoft Teams entries", channel)}
+			}
+			events := []string{}
+			for _, e := range stringsOf(item["events"]) {
+				e = strings.ToLower(e)
+				if e != "failed" && e != "passed" && e != "sla" {
+					return nil, &fakeError{client.CodeValidationFailed, fmt.Sprintf("The schedule is not valid: '%s' not a valid event", e)}
+				}
+				events = append(events, e)
+			}
+			sort.Strings(events)
+			id := fmt.Sprint(channel, events, team)
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			entry := map[string]any{"channel": channel, "events": events, "templateSlug": item["templateSlug"], "team": nil}
+			if hasTeam {
+				entry["team"] = team
+			}
+			list = append(list, entry)
+		}
+		sort.SliceStable(list, func(i, j int) bool {
+			a, b := list[i].(map[string]any), list[j].(map[string]any)
+			return fmt.Sprint(a["channel"], a["team"]) < fmt.Sprint(b["channel"], b["team"])
+		})
+		out[key] = list
+	}
+	return out, nil
+}
+
+func stringsOf(v any) []string {
+	list, _ := v.([]any)
+	out := []string{}
+	for _, item := range list {
+		out = append(out, fmt.Sprint(item))
+	}
+	return out
 }
 
 func (f *fakeAPI) createSchedule(b *fakeBolt, input map[string]any) (*fakeSchedule, *fakeError) {

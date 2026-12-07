@@ -5,7 +5,8 @@ import (
 	"fmt"
 )
 
-// TriggerOnEvents are the outcomes of a schedule's run that can start another schedule.
+// TriggerOnEvents are the outcomes of a schedule's run that can start another schedule or send
+// a notification.
 var TriggerOnEvents = []string{"failed", "passed", "sla"}
 
 // ScheduleOff is the cron value of a schedule with no time-based runs.
@@ -31,7 +32,19 @@ const boltScheduleFields = `
 	isSuspended
 	triggerOnMerge
 	triggerOnWebhook
+	notifications {
+		emailNotifications {` + boltScheduleNotificationFields + `}
+		slackNotifications {` + boltScheduleNotificationFields + `}
+		teamsNotifications {` + boltScheduleNotificationFields + `}
+	}
 	updatedAt
+`
+
+const boltScheduleNotificationFields = `
+	channel
+	events
+	templateSlug
+	team
 `
 
 var boltScheduleLinks = []string{"environment"}
@@ -52,7 +65,55 @@ type BoltSchedule struct {
 	IsSuspended      *bool    `json:"isSuspended"`
 	TriggerOnMerge   *bool    `json:"triggerOnMerge"`
 	TriggerOnWebhook *bool    `json:"triggerOnWebhook"`
-	UpdatedAt        *string  `json:"updatedAt"`
+	// Notifications is null only from a server that doesn't report them.
+	Notifications *BoltScheduleNotifications `json:"notifications"`
+	UpdatedAt     *string                    `json:"updatedAt"`
+}
+
+// BoltScheduleNotifications is where a schedule sends its run results.
+type BoltScheduleNotifications struct {
+	Email []BoltScheduleNotification `json:"emailNotifications"`
+	Slack []BoltScheduleNotification `json:"slackNotifications"`
+	Teams []BoltScheduleNotification `json:"teamsNotifications"`
+}
+
+// BoltScheduleNotification is one place a schedule sends its run results, and the run events
+// (TriggerOnEvents) that send them.
+type BoltScheduleNotification struct {
+	// Channel is the email address, Slack channel, or Microsoft Teams channel or incoming
+	// webhook name.
+	Channel      string   `json:"channel"`
+	Events       []string `json:"events"`
+	TemplateSlug *string  `json:"templateSlug"`
+	// Team is the Microsoft Teams team whose Channel Paradime's bot posts to; nil when Channel
+	// is an incoming webhook name.
+	Team *string `json:"team"`
+}
+
+func (n *BoltScheduleNotifications) body() map[string]any {
+	list := func(items []BoltScheduleNotification) []map[string]any {
+		out := []map[string]any{}
+		for _, item := range items {
+			events := item.Events
+			if events == nil {
+				events = []string{}
+			}
+			entry := map[string]any{"channel": item.Channel, "events": events}
+			if item.TemplateSlug != nil {
+				entry["templateSlug"] = *item.TemplateSlug
+			}
+			if item.Team != nil {
+				entry["team"] = *item.Team
+			}
+			out = append(out, entry)
+		}
+		return out
+	}
+	return map[string]any{
+		"emailNotifications": list(n.Email),
+		"slackNotifications": list(n.Slack),
+		"teamsNotifications": list(n.Teams),
+	}
 }
 
 // ListBoltSchedules reads a workspace's UI and API schedules; YAML schedules are not listed.
@@ -126,6 +187,7 @@ type BoltScheduleInput struct {
 	TriggerOnWebhook *bool
 	Suspended        *bool
 	ScheduleTrigger  *ScheduleTrigger
+	Notifications    *BoltScheduleNotifications
 }
 
 func (in BoltScheduleInput) body() map[string]any {
@@ -156,6 +218,9 @@ func (in BoltScheduleInput) body() map[string]any {
 	}
 	if in.SLASeconds != nil {
 		body["slaSeconds"] = *in.SLASeconds
+	}
+	if in.Notifications != nil {
+		body["notifications"] = in.Notifications.body()
 	}
 	if in.ScheduleTrigger != nil {
 		on := in.ScheduleTrigger.On

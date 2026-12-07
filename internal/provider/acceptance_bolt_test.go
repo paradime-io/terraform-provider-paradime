@@ -73,6 +73,7 @@ func TestAccBoltSchedule(t *testing.T) {
     schedule_slug = paradime_bolt_schedule.nightly.slug
     on            = ["passed", "failed"]
   }
+  email_notifications = [{ address = "data-team@example.com", events = ["failed", "sla"] }]
 `
 	second := `
   name               = "Daily (renamed)"
@@ -105,6 +106,8 @@ data "paradime_bolt_schedules" "all" {
 					resource.TestCheckResourceAttr(schedule, "sla_seconds", "3600"),
 					resource.TestCheckResourceAttr(schedule, "suspended", "false"),
 					resource.TestCheckResourceAttr(schedule, "trigger_on_merge", "false"),
+					resource.TestCheckResourceAttr(schedule, "email_notifications.0.address", "data-team@example.com"),
+					resource.TestCheckResourceAttr(schedule, "email_notifications.0.events.#", "2"),
 					resource.TestCheckResourceAttrSet(schedule, "updated_at"),
 					resource.TestCheckResourceAttr(url, "paused", "false"),
 					resource.TestCheckResourceAttrSet(url, "url"),
