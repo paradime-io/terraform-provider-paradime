@@ -38,7 +38,7 @@ const warehouseConnectionFields = `
 		__typename
 		... on SnowflakeConnectionSettings {
 			account role database warehouse schema username useKeyPairAuth useSso clientId
-			hasPassword hasPrivateKey hasPrivateKeyPassphrase hasClientSecret hasProfile
+			hasPrivateKey hasPrivateKeyPassphrase hasClientSecret hasProfile
 		}
 		... on BigQueryConnectionSettings {
 			bigqueryConnectionType: connectionType
